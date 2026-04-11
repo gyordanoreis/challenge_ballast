@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe "API librarian invites and member registration", type: :request do
+RSpec.describe "API member self-registration and librarian invites", type: :request do
   before do
     @password = RequestSpecHelpers::DEFAULT_PASSWORD
 
@@ -88,5 +88,20 @@ RSpec.describe "API librarian invites and member registration", type: :request d
     body = JSON.parse(response.body)
     expect(body["user"]["email"]).to eq("self-serve-member@example.com")
     expect(body["user"]["profile_type"]).to eq("Member")
+  end
+
+  it "rejects member self-registration when email is already taken" do
+    post api_member_registration_path,
+      params: {
+        user: {
+          email: @member_user.email,
+          password: @password,
+          password_confirmation: @password
+        }
+      },
+      as: :json
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(JSON.parse(response.body)["error"]).to eq("An account with this email already exists.")
   end
 end

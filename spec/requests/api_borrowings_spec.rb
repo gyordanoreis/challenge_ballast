@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe "API borrowings", type: :request do
+RSpec.describe "API borrowings (member borrow, librarian mark returned)", type: :request do
   before do
     @password = RequestSpecHelpers::DEFAULT_PASSWORD
 

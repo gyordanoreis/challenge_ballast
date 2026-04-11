@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe "API dashboards", type: :request do
+RSpec.describe "API librarian and member dashboards", type: :request do
   before do
     @password = RequestSpecHelpers::DEFAULT_PASSWORD
 

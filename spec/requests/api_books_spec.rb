@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe "API books", type: :request do
+RSpec.describe "API books (librarian CRUD, authenticated search)", type: :request do
   before do
     @password = RequestSpecHelpers::DEFAULT_PASSWORD
 

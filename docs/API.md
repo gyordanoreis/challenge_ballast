@@ -1,0 +1,481 @@
+# Library API — usage guide
+
+This application is a **JSON-only HTTP API** (Rails API mode). There is no HTML UI for library operations; clients must send and parse JSON (except the health check, which returns a plain body).
+
+**Base URL:** use your deployed host (e.g. `https://api.example.com`) or local server (`http://localhost:3000`). All API paths below are rooted at `/api` unless noted.
+
+**Content type:** send JSON with:
+
+```http
+Content-Type: application/json
+Accept: application/json
+```
+
+---
+
+## Authentication
+
+### Bearer session token
+
+After **sign-in** or **member registration**, the API returns a **`token`** string. Send it on every authenticated request:
+
+```http
+Authorization: Bearer <token>
+```
+
+The token encodes a server-side **session** record. It is **not** a JWT; treat it as an opaque secret.
+
+### When authentication is required
+
+Most `/api/*` routes require a valid Bearer token. Endpoints that allow anonymous access are called out below.
+
+### Sign out
+
+**`DELETE /api/session`** with the same Bearer token destroys that session. The token cannot be reused afterward.
+
+### Rate limits
+
+Sign-in, sign-out, and password **request** endpoints are rate-limited (see Rails `rate_limit` in the sessions and passwords controllers).
+
+---
+
+## Roles
+
+Each user has a **`profile_type`** of either **`Librarian`** or **`Member`** (see sign-in response). Some endpoints are restricted by role.
+
+| Capability | Librarian | Member |
+|------------|-----------|--------|
+| Books: create, read-for-edit, update, delete | Yes | No |
+| Books: search | Yes | Yes |
+| Borrow a book | No | Yes |
+| Mark borrowing returned | Yes | No |
+| Librarian dashboard | Yes | No |
+| Member dashboard | No | Yes |
+| Invite librarian | Yes | No |
+| Member self-registration | N/A (public) | N/A |
+
+---
+
+## Errors
+
+Common JSON shapes:
+
+| HTTP | Meaning | Typical body |
+|------|---------|----------------|
+| **401** | Missing or invalid Bearer token | `{ "error": "Unauthorized" }` |
+| **403** | Signed in but not allowed (Pundit) | `{ "error": "Forbidden" }` |
+| **404** | Resource not found (or empty body for some `head` responses) | — |
+| **422** | Validation or business rule failure | `{ "errors": ["…"] }` or `{ "error": "…" }` |
+
+Some failure responses use an empty body with **403** or **404** only (check status code).
+
+---
+
+## Endpoints
+
+### Health (no `/api` prefix)
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| **GET** | `/up` | None | Load balancer / liveness. **200** if the app is healthy. |
+
+---
+
+### Session (sign in / sign out)
+
+#### Sign in
+
+```http
+POST /api/session
+Content-Type: application/json
+
+{
+  "user": {
+    "email": "reader@example.com",
+    "password": "your-password"
+  }
+}
+```
+
+**Responses**
+
+- **201 Created** — success:
+
+```json
+{
+  "token": "<opaque-bearer-token>",
+  "user": {
+    "id": 1,
+    "email": "reader@example.com",
+    "profile_type": "Member",
+    "profile_id": 5
+  }
+}
+```
+
+- **401 Unauthorized** — `{ "error": "Invalid email or password." }`
+
+#### Sign out
+
+```http
+DELETE /api/session
+Authorization: Bearer <token>
+```
+
+**Responses**
+
+- **204 No Content** — session destroyed.
+- **401 Unauthorized** — missing/invalid token.
+
+---
+
+### Member registration (public)
+
+Creates a **Member** profile and a **User**, then returns the same shape as sign-in (including **`token`**).
+
+```http
+POST /api/members/register
+Content-Type: application/json
+
+{
+  "user": {
+    "email": "new@example.com",
+    "password": "choose-a-password",
+    "password_confirmation": "choose-a-password"
+  }
+}
+```
+
+**Responses**
+
+- **201 Created** — `{ "token": "…", "user": { "id", "email", "profile_type": "Member", "profile_id" } }`
+- **422 Unprocessable Entity** — e.g. email already taken: `{ "error": "An account with this email already exists." }`, or `{ "errors": ["…"] }` for validation failures.
+
+---
+
+### Password reset (public)
+
+#### Request reset email
+
+Does **not** reveal whether the email exists (always same status).
+
+```http
+POST /api/passwords
+Content-Type: application/json
+
+{
+  "user": {
+    "email": "user@example.com"
+  }
+}
+```
+
+**Responses**
+
+- **202 Accepted** — empty body. If the user exists, a reset email is enqueued.
+
+#### Complete reset (token from email)
+
+The email instructs the user to send **PATCH** with JSON (not a browser form). The **`:token`** path segment is the signed token from the link.
+
+```http
+PATCH /api/passwords/<token>
+Content-Type: application/json
+
+{
+  "user": {
+    "password": "new-password",
+    "password_confirmation": "new-password"
+  }
+}
+```
+
+**Responses**
+
+- **204 No Content** — password updated; **all** of that user’s sessions are revoked.
+- **422 Unprocessable Entity** — invalid/expired token: `{ "error": "Invalid or expired password reset token." }`, or `{ "errors": ["…"] }` if passwords invalid.
+
+After a successful reset, sign in again with **`POST /api/session`** to obtain a new **`token`**.
+
+---
+
+### Librarian invite (librarian only)
+
+Creates a new **Librarian** + **User** with a random password and sends a **password reset** email so the invitee can set their password.
+
+```http
+POST /api/librarian_invites
+Authorization: Bearer <librarian-token>
+Content-Type: application/json
+
+{
+  "librarian_invite": {
+    "email": "colleague@example.com"
+  }
+}
+```
+
+**Responses**
+
+- **201 Created** — e.g. `{ "librarian_id", "user_id", "email", "invited_by_id", "message": "Password reset email sent." }`
+- **403 Forbidden** — not a librarian.
+- **422 Unprocessable Entity** — blank or duplicate email: `{ "error": "Invalid or email already taken." }` (or `errors` from validation).
+
+---
+
+### Books
+
+#### Create (librarian only)
+
+```http
+POST /api/books
+Authorization: Bearer <librarian-token>
+Content-Type: application/json
+
+{
+  "book": {
+    "title": "…",
+    "author": "…",
+    "genre": "…",
+    "isbn": "…",
+    "total_copies": 3
+  }
+}
+```
+
+**Responses:** **201** + book JSON; **403**; **422** `{ "errors": ["…"] }`.
+
+#### Read payload for editing (librarian only)
+
+There is no public “show” route; librarians use this to load one book by id.
+
+```http
+GET /api/books/:id/edit
+Authorization: Bearer <librarian-token>
+```
+
+**Responses:** **200** + book JSON; **403**; **404** if id missing.
+
+#### Update (librarian only)
+
+```http
+PATCH /api/books/:id
+Authorization: Bearer <librarian-token>
+Content-Type: application/json
+
+{
+  "book": {
+    "title": "…",
+    "total_copies": 5
+  }
+}
+```
+
+**Responses:** **200** + book JSON; **403**; **422** `{ "errors": ["…"] }`.
+
+#### Delete (librarian only)
+
+```http
+DELETE /api/books/:id
+Authorization: Bearer <librarian-token>
+```
+
+**Responses:** **204**; **403**; may **422** / error if borrowings prevent delete (ActiveRecord restriction).
+
+#### Search (any authenticated user)
+
+Case-insensitive match on **title**, **author**, or **genre** (PostgreSQL `ILIKE`).
+
+```http
+GET /api/books/search?q=science
+Authorization: Bearer <token>
+```
+
+**Responses**
+
+- **200 OK** — JSON **array** of objects:
+
+```json
+[
+  {
+    "id": 1,
+    "title": "…",
+    "author": "…",
+    "genre": "…",
+    "isbn": "…",
+    "total_copies": 2,
+    "created_at": "…",
+    "updated_at": "…"
+  }
+]
+```
+
+- **401** if not signed in.
+
+---
+
+### Borrowings
+
+#### Create loan (member only)
+
+Checks out a copy for the **current member**. **`due_date`** defaults to **two weeks** after **`borrowed_at`** (usually “now” at creation).
+
+```http
+POST /api/borrowings
+Authorization: Bearer <member-token>
+Content-Type: application/json
+
+{
+  "borrowing": {
+    "book_id": 1
+  }
+}
+```
+
+**Responses**
+
+- **201 Created** — borrowing JSON:
+
+```json
+{
+  "id": 10,
+  "book_id": 1,
+  "member_id": 2,
+  "librarian_id": null,
+  "borrowed_at": "2026-04-11T12:00:00.000Z",
+  "due_date": "2026-04-25T12:00:00.000Z",
+  "returned_at": null,
+  "created_at": "…",
+  "updated_at": "…"
+}
+```
+
+- **403** — not a member.
+- **404** — unknown `book_id` (empty body).
+- **422** — e.g. no copies left, or member already has an active loan for that book: `{ "errors": ["…"] }`.
+
+#### Mark returned (librarian only)
+
+Only **active** loans (`returned_at` null). Sets **`returned_at`** and records which librarian processed the return.
+
+```http
+PATCH /api/borrowings/:id/mark_returned
+Authorization: Bearer <librarian-token>
+```
+
+**Responses**
+
+- **200 OK** — borrowing JSON (with **`returned_at`** and **`librarian_id`** set).
+- **403** — not a librarian.
+- **404** — no active borrowing with that id (empty body).
+
+---
+
+### Dashboards
+
+#### Librarian dashboard
+
+```http
+GET /api/dashboard/librarian
+Authorization: Bearer <librarian-token>
+```
+
+**200 OK** — example shape:
+
+```json
+{
+  "total_books": 120,
+  "total_borrowed_books": 15,
+  "books_due_today": [
+    {
+      "borrowing_id": 1,
+      "book_id": 2,
+      "book_title": "…",
+      "member_id": 3,
+      "member_email": "member@example.com",
+      "due_date": "2026-04-11T23:59:59.999Z"
+    }
+  ],
+  "members_with_overdue_books": [
+    {
+      "member_id": 3,
+      "member_email": "member@example.com",
+      "overdue_count": 1,
+      "overdue_borrowings": [
+        {
+          "borrowing_id": 1,
+          "book_id": 2,
+          "book_title": "…",
+          "due_date": "2026-04-01T12:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}
+```
+
+**403** if the user is not a librarian.
+
+#### Member dashboard
+
+```http
+GET /api/dashboard/member
+Authorization: Bearer <member-token>
+```
+
+**200 OK:**
+
+```json
+{
+  "borrowings": [
+    {
+      "borrowing_id": 1,
+      "book_id": 2,
+      "book_title": "…",
+      "borrowed_at": "…",
+      "due_date": "…",
+      "is_overdue": false
+    }
+  ],
+  "overdue_borrowings": []
+}
+```
+
+`overdue_borrowings` is the subset of active loans where **`due_date`** is before the current server time. **403** if not a member.
+
+---
+
+## Business rules (borrowings)
+
+- **Active loan:** `returned_at` is null.
+- **One active loan per member per book** (enforced in the database).
+- **Availability:** a new loan is allowed only if active loans for that book are **strictly less than** **`total_copies`**.
+- **Default loan length:** **14 days** from **`borrowed_at`** to **`due_date`** unless you set them explicitly at the model layer (the API create path uses model defaults).
+
+---
+
+## Example: curl
+
+Replace host, emails, and tokens.
+
+```bash
+# Sign in
+curl -sS -X POST http://localhost:3000/api/session \
+  -H "Content-Type: application/json" \
+  -d '{"user":{"email":"member@example.com","password":"secret"}}'
+
+# Search (use token from previous response)
+curl -sS "http://localhost:3000/api/books/search?q=fiction" \
+  -H "Authorization: Bearer YOUR_TOKEN_HERE" \
+  -H "Accept: application/json"
+```
+
+---
+
+## Running the test suite
+
+Integration behavior is covered by **RSpec** request specs (`spec/requests/`). From the project root:
+
+```bash
+bin/rspec
+```

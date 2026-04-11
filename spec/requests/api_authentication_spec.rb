@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe "API authentication", type: :request do
+RSpec.describe "API session sign-in and sign-out", type: :request do
   before do
     @password = RequestSpecHelpers::DEFAULT_PASSWORD
 
