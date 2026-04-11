@@ -1,0 +1,7 @@
+<p>
+  Send a <strong>PATCH</strong> request to
+  <%= link_to api_password_url(@user.password_reset_token), api_password_url(@user.password_reset_token) %>
+  with JSON keys <code>user[password]</code> and <code>user[password_confirmation]</code>.
+</p>
+
+<p>This link will expire in <%= distance_of_time_in_words(0, @user.password_reset_token_expires_in) %>.</p>

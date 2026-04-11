@@ -31,6 +31,7 @@
   // "remoteUser": "root",
 
 
-  // Use 'postCreateCommand' to run commands after the container is created.
-  "postCreateCommand": "bin/setup --skip-server"
+    // Use 'postCreateCommand' to run commands after the container is created.
+  // BUNDLE_JOBS=1 avoids parallel native-extension builds (e.g. bigdecimal) racing on conftest.c.
+  "postCreateCommand": "BUNDLE_JOBS=1 bin/setup --skip-server"
 }
