@@ -53,4 +53,29 @@ class BookTest < ActiveSupport::TestCase
     book = Book.new(@attrs.merge(total_copies: 0))
     assert book.valid?
   end
+
+  test ".search matches title case-insensitively" do
+    Book.create!(@attrs)
+    results = Book.search("ruby guide")
+    assert_equal 1, results.count
+    assert_equal "The Ruby Guide", results.first.title
+  end
+
+  test ".search matches author case-insensitively" do
+    Book.create!(@attrs)
+    results = Book.search("JANE DOE")
+    assert_equal 1, results.count
+  end
+
+  test ".search matches genre case-insensitively" do
+    Book.create!(@attrs)
+    results = Book.search("technical")
+    assert_equal 1, results.count
+  end
+
+  test ".search returns no rows for blank query" do
+    Book.create!(@attrs)
+    assert_empty Book.search("")
+    assert_empty Book.search("   ")
+  end
 end

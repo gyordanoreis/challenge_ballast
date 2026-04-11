@@ -8,6 +8,11 @@ Rails.application.routes.draw do
   namespace :api do
     resource :session, only: %i[create destroy]
     resources :passwords, param: :token, only: %i[create update]
+    resources :books, only: %i[create edit update destroy] do
+      collection do
+        get :search
+      end
+    end
   end
 
   # Defines the root path route ("/")

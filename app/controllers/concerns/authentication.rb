@@ -40,6 +40,7 @@ module Authentication
     end
 
     def render_unauthorized
+      skip_authorization if respond_to?(:skip_authorization, true)
       render json: { error: "Unauthorized" }, status: :unauthorized
     end
 

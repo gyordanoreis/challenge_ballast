@@ -2,4 +2,13 @@
 
 class Book < ApplicationRecord
   validates :title, :author, :genre, :isbn, :total_copies, presence: true
+
+  # Case-insensitive match on title, author, or genre (PostgreSQL ILIKE).
+  def self.search(term)
+    cleaned = term.to_s.strip
+    return none if cleaned.blank?
+
+    pattern = "%#{sanitize_sql_like(cleaned)}%"
+    where("title ILIKE :pattern OR author ILIKE :pattern OR genre ILIKE :pattern", pattern: pattern)
+  end
 end
