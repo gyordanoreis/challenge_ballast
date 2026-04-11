@@ -56,7 +56,7 @@ RSpec.describe "API borrowings (member borrow, librarian mark returned)", type: 
   end
 
   it "rejects second borrow of same book while active loan exists" do
-    Borrowing.create!(member: @member, book: @book, borrowed_at: Time.current, due_date: 2.weeks.from_now)
+    Borrowing.create!(member: @member, book: @book, borrowed_at: Time.current, due_date: Borrowing.loan_period_days.days.from_now)
 
     post api_borrowings_path,
       params: { borrowing: { book_id: @book.id } },
@@ -66,7 +66,7 @@ RSpec.describe "API borrowings (member borrow, librarian mark returned)", type: 
     expect(response).to have_http_status(:unprocessable_content)
   end
 
-  it "sets due date two weeks after borrowed_at" do
+  it "sets due date loan_period_days after borrowed_at" do
     book = Book.create!(
       title: "DueDate Book",
       author: "Author",
@@ -85,11 +85,11 @@ RSpec.describe "API borrowings (member borrow, librarian mark returned)", type: 
     expect(response).to have_http_status(:created)
     body = JSON.parse(response.body)
     due = Time.zone.parse(body["due_date"])
-    expect(due).to eq(borrowed + 2.weeks)
+    expect(due).to eq(borrowed + Borrowing.loan_period_days.days)
   end
 
   it "rejects borrow when all copies are checked out" do
-    Borrowing.create!(member: @member, book: @single_copy, borrowed_at: Time.current, due_date: 2.weeks.from_now)
+    Borrowing.create!(member: @member, book: @single_copy, borrowed_at: Time.current, due_date: Borrowing.loan_period_days.days.from_now)
 
     other = Member.create!
     other_user = User.create!(
@@ -112,7 +112,7 @@ RSpec.describe "API borrowings (member borrow, librarian mark returned)", type: 
       member: @member,
       book: @book,
       borrowed_at: Time.current,
-      due_date: 2.weeks.from_now
+      due_date: Borrowing.loan_period_days.days.from_now
     )
 
     patch mark_returned_api_borrowing_path(borrowing),
@@ -132,7 +132,7 @@ RSpec.describe "API borrowings (member borrow, librarian mark returned)", type: 
       member: @member,
       book: @book,
       borrowed_at: Time.current,
-      due_date: 2.weeks.from_now
+      due_date: Borrowing.loan_period_days.days.from_now
     )
 
     patch mark_returned_api_borrowing_path(borrowing),

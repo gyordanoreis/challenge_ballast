@@ -17,6 +17,13 @@ class Borrowing < ApplicationRecord
   scope :active, -> { where(returned_at: nil) }
   scope :due_today, -> { active.where(due_date: Time.zone.today.all_day) }
 
+  # Number of days after borrowed_at until due_date for new loans.
+  # Set BORROWING_LOAN_PERIOD_DAYS (positive integer). Invalid or missing values default to 14.
+  def self.loan_period_days
+    days = Integer(ENV.fetch("BORROWING_LOAN_PERIOD_DAYS", "14"), exception: false)
+    days&.positive? ? days : 14
+  end
+
   def returned?
     returned_at.present?
   end
@@ -24,7 +31,7 @@ class Borrowing < ApplicationRecord
   private
     def set_borrow_and_due_dates
       self.borrowed_at ||= Time.current
-      self.due_date ||= 2.weeks.after(borrowed_at)
+      self.due_date ||= Borrowing.loan_period_days.days.after(borrowed_at)
     end
 
     def book_must_have_available_copy

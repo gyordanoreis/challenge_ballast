@@ -13,6 +13,11 @@ module Api
       Current.user
     end
 
+    def index
+      authorize Book, :index?
+      render_book_rows(Book.order(:id))
+    end
+
     def create
       @book = Book.new(book_params)
       authorize @book
@@ -48,12 +53,15 @@ module Api
 
     def search
       authorize Book, :search?
-      relation = Book.search(search_query_param)
-      rows = relation.pluck(*BOOK_JSON_COLUMNS)
-      render json: rows.map { |values| BOOK_JSON_COLUMNS.zip(values).to_h }
+      render_book_rows(Book.search(search_query_param))
     end
 
     private
+      def render_book_rows(relation)
+        rows = relation.pluck(*BOOK_JSON_COLUMNS)
+        render json: rows.map { |values| BOOK_JSON_COLUMNS.zip(values).to_h }
+      end
+
       def search_query_param
         params.fetch(:q, "")
       end

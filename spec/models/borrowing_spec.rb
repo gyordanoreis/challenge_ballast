@@ -14,12 +14,28 @@ RSpec.describe Borrowing, type: :model do
     )
   end
 
-  it "sets borrowed_at and due_date two weeks later on create" do
+  it "sets borrowed_at and due_date loan_period_days later on create" do
     t = Time.zone.parse("2026-03-01 10:00:00")
     travel_to t do
       b = Borrowing.create!(member: member, book: book)
       expect(b.borrowed_at).to eq(t)
-      expect(b.due_date).to eq(t + 2.weeks)
+      expect(b.due_date).to eq(t + Borrowing.loan_period_days.days)
+    end
+  end
+
+  it "honors BORROWING_LOAN_PERIOD_DAYS when set to a positive integer" do
+    old = ENV["BORROWING_LOAN_PERIOD_DAYS"]
+    ENV["BORROWING_LOAN_PERIOD_DAYS"] = "10"
+    t = Time.zone.parse("2026-03-01 10:00:00")
+    travel_to t do
+      b = Borrowing.create!(member: member, book: book)
+      expect(b.due_date).to eq(t + 10.days)
+    end
+  ensure
+    if old.nil?
+      ENV.delete("BORROWING_LOAN_PERIOD_DAYS")
+    else
+      ENV["BORROWING_LOAN_PERIOD_DAYS"] = old
     end
   end
 

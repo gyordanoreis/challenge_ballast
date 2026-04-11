@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe "API books (librarian CRUD, authenticated search)", type: :request do
+RSpec.describe "API books (index, librarian CRUD, authenticated search)", type: :request do
   before do
     @password = RequestSpecHelpers::DEFAULT_PASSWORD
 
@@ -37,6 +37,29 @@ RSpec.describe "API books (librarian CRUD, authenticated search)", type: :reques
       isbn: "978-0135957059",
       total_copies: 5
     }
+  end
+
+  it "allows member to list all books" do
+    get api_books_path, headers: bearer_headers_for(@member_user)
+
+    expect(response).to have_http_status(:ok)
+    body = JSON.parse(response.body)
+    ids = body.map { |row| row["id"] }
+    expect(ids).to include(@book.id)
+    expect(body.first).to include("id", "title", "author", "genre", "isbn", "total_copies")
+  end
+
+  it "allows librarian to list all books" do
+    get api_books_path, headers: bearer_headers_for(@librarian_user)
+
+    expect(response).to have_http_status(:ok)
+    expect(JSON.parse(response.body).map { |row| row["id"] }).to include(@book.id)
+  end
+
+  it "returns unauthorized for unauthenticated index" do
+    get api_books_path
+
+    expect(response).to have_http_status(:unauthorized)
   end
 
   it "forbids member from creating a book" do

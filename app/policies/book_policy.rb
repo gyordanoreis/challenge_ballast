@@ -17,6 +17,10 @@ class BookPolicy < ApplicationPolicy
     librarian?
   end
 
+  def index?
+    user.present?
+  end
+
   def search?
     user.present?
   end

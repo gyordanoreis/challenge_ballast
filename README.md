@@ -1,24 +1,147 @@
-# README
+# Challenge Book — Library API
 
-This README would normally document whatever steps are necessary to get the
-application up and running.
+Rails **API-only** backend for a small library: **books**, **loans (borrowings)**, **librarians**, **members**, **sessions**, and **dashboards**. 
 
-Things you may want to cover:
+---
 
-* Ruby version
+## Quick links
 
-* System dependencies
+- **[API usage (endpoints, auth, examples)](docs/API.md)** — how to call the HTTP API.
+- **Loan duration:** set **`BORROWING_LOAN_PERIOD_DAYS`** (optional; default `14`) for new borrowings.
+- **Run tests:** `bin/rspec`
+- **Local CI script:** `bin/ci` (style, security scans, RSpec, seeds)
 
-* Configuration
+---
 
-* Database creation
+## Stack
 
-* Database initialization
+| Choice | Rationale |
+|--------|-----------|
+| **Rails ~> 8.1**, **PostgreSQL** | Default Rails 8 API stack with a relational model for books, users, and loans. |
+| **Pundit** | Explicit policy objects per resource (`BookPolicy`, `BorrowingPolicy`, etc.) instead of ad hoc `if` checks in controllers. |
+| **`bcrypt` + `has_secure_password`** | Passwords stored as `password_digest`; |
+| **Jbuilder** | Present in the Gemfile for JSON if needed; most controllers render hashes directly. |
 
-* How to run the test suite
+---
 
-* Services (job queues, cache servers, search engines, etc.)
+## Authentication and identity
 
-* Deployment instructions
+| Decision | Detail |
+|----------|--------|
+| **No browser cookies** | Sessions are **database-backed** (`Session` belongs to `User`). |
+| **Bearer token** | After sign-in or member registration, the client receives an opaque **`token`** produced by **`SessionToken`** (Rails message verifier over the session id). Clients send `Authorization: Bearer <token>`. |
+| **Polymorphic profile** | `User` belongs to **`profile`** (`Librarian` or **`Member`**). Role is reflected in JSON as `profile_type` / `profile_id` so clients can branch UI without extra round-trips. |
+| **Rate limits** | Applied to sign-in, sign-out, and password-reset **request** actions to reduce brute-force noise. |
 
-* ...
+Sign-in: `POST /api/session`. Sign-out: `DELETE /api/session` with the Bearer token.
+
+---
+
+## Who can do what (authorization)
+
+| Area | Rule |
+|------|------|
+| **Books** | Librarians: create, edit, update, destroy. **Any signed-in user**: **list** (`GET /api/books`) and **search** (`GET /api/books/search?q=…`). There is no `GET /api/books/:id` show route—use **index**, **search**, or librarian **edit**. |
+| **Borrowings** | **Members** create loans (`POST /api/borrowings`). **Librarians** mark returns (`PATCH /api/borrowings/:id/mark_returned`). |
+| **Librarian invites** | Only **librarians** may `POST /api/librarian_invites`. |
+
+Forbidden actions return **403** with JSON `{ "error": "Forbidden" }` where applicable; missing/invalid session returns **401**.
+
+---
+
+## Borrowing model
+
+| Decision | Detail |
+|----------|--------|
+| **Loan length** | **`BORROWING_LOAN_PERIOD_DAYS`** (default **14**): number of days from `borrowed_at` to `due_date` for new loans (`Borrowing.loan_period_days` / model callback). Invalid or non-positive values fall back to **14**. Used ENV in case someone wanted to change it later. |
+| **Availability** | A member may borrow only if active loans for that book are **strictly less than** `Book#total_copies`. |
+| **One active loan per member per book** | Enforced with a **partial unique index** on `(member_id, book_id)` where `returned_at` IS NULL. |
+| **Return processing** | **`returned_at`** is set when a librarian marks the loan returned; **`librarian_id`** records which librarian processed the return. Already-returned loans are not updated again (**404** on mark-returned). |
+
+---
+
+## Onboarding:
+
+| Decision | Detail |
+|----------|--------|
+| **Members self-register** | `POST /api/members/register` is **public**; creates `Member` + `User` and returns a **session token** immediately (same convenience as sign-in). |
+| **Librarians are invited** | A signed-in librarian **`POST /api/librarian_invites`** with an email creates a new **`Librarian`** (with `invited_by`) + **`User`** with a **random password**, then sends **`PasswordsMailer`** so the invitee completes setup via the **password reset** flow (`PATCH /api/passwords/:token`). |
+| **Duplicate emails** | Normalized (strip/downcase); registration and invites reject duplicates with **422** and a stable error message where specified in controllers. |
+
+---
+
+## Password reset
+
+| Decision | Detail |
+|----------|--------|
+| **Request** | `POST /api/passwords` with `user[email]` — **always 202 Accepted** with an empty body, so the API does not confirm whether an email address exists. This is to avoid brute force prying strategies  |
+| **Deliver later** | Reset email is enqueued with **`deliver_later`**, async for better performance. |
+| **Complete reset** | `PATCH /api/passwords/:token` with `user[password]` and `user[password_confirmation]`; on success, **all sessions for that user are destroyed** so old Bearer tokens stop working. |
+
+---
+
+## Dashboards (JSON)
+
+| Audience | Route | Purpose |
+|----------|-------|---------|
+| **Librarian** | `GET /api/dashboard/librarian` | Totals: books in catalog, count of **active** borrowings, loans **due today**, and **members with overdue** active loans. |
+| **Member** | `GET /api/dashboard/member` | Active loans with **due dates**, **`is_overdue`**, and a dedicated **`overdue_borrowings`** array. |
+
+“Due today” and “overdue” use server time and the `Borrowing` scopes (`due_today`, `overdue`, `active`).
+
+---
+
+## Books search
+
+| Decision | Detail |
+|----------|--------|
+| **Implementation** | PostgreSQL **`ILIKE`** on title, author, and genre; blank query returns no rows. |
+| **Response shape** | Search uses **`pluck`** into a fixed column list, then builds an array of JSON objects (consistent keys, no N+1 for this path). |
+
+---
+
+## Testing
+
+| Decision | Detail |
+|----------|--------|
+| **RSpec** | The suite uses **RSpec** (`rspec-rails`). Request specs live under **`spec/requests/`**; model specs under **`spec/models/`**. |
+| **Shared helpers** | **`spec/support/request_spec_helpers.rb`** provides **`bearer_headers_for`** for authenticated request examples. |
+| **Time-sensitive behavior** | **`ActiveSupport::Testing::TimeHelpers`** (e.g. `travel_to`) for due dates and dashboards. |
+| **Password reset mail** | Specs use **`ActiveJob::TestHelper`** + **`perform_enqueued_jobs`** because reset delivery is async. |
+
+Run: **`bin/rspec`**. CI (`config/ci.rb` and GitHub Actions) runs **`bin/rspec`** after **`db:test:prepare`**.
+
+---
+
+## Generators
+
+Rails generators are configured to use **RSpec** as the test framework (`config.application.config.generators`).
+
+---
+
+## Local setup (typical)
+
+Prerequisites: **Ruby** (see **`.ruby-version`**), **PostgreSQL**, **Bundler**.
+
+```bash
+bundle install
+bin/rails db:prepare
+bin/rails server
+```
+
+Use **`docs/API.md`** for HTTP paths, headers, and example payloads.
+
+---
+
+## Documentation split
+
+| Document | Contents |
+|----------|----------|
+| **`README.md`** (this file) | Why the app is shaped this way: auth, roles, borrowing rules, onboarding, testing, CI. |
+| **`docs/API.md`** | Operator-focused reference: every endpoint, status codes, and request/response shapes. |
+
+---
+
+## License / challenge context
+
+This repository is structured as a **challenge** or exercise project. Adjust licensing or deployment notes here if you publish it.

@@ -11,6 +11,12 @@ Content-Type: application/json
 Accept: application/json
 ```
 
+### Configuration (environment)
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| **`BORROWING_LOAN_PERIOD_DAYS`** | `14` | Days after **`borrowed_at`** until **`due_date`** for new loans. Must be a **positive integer**; otherwise the app uses **14**. |
+
 ---
 
 ## Authentication
@@ -45,6 +51,7 @@ Each user has a **`profile_type`** of either **`Librarian`** or **`Member`** (se
 
 | Capability | Librarian | Member |
 |------------|-----------|--------|
+| Books: list all (`GET /api/books`) | Yes | Yes |
 | Books: create, read-for-edit, update, delete | Yes | No |
 | Books: search | Yes | Yes |
 | Borrow a book | No | Yes |
@@ -225,6 +232,20 @@ Content-Type: application/json
 
 ### Books
 
+#### List all (any authenticated user)
+
+Returns every book in **id** order, using the same JSON shape as **search** (array of objects).
+
+```http
+GET /api/books
+Authorization: Bearer <token>
+```
+
+**Responses**
+
+- **200 OK** — JSON array (see **Search** below for field names).
+- **401** if not signed in.
+
 #### Create (librarian only)
 
 ```http
@@ -247,7 +268,7 @@ Content-Type: application/json
 
 #### Read payload for editing (librarian only)
 
-There is no public “show” route; librarians use this to load one book by id.
+There is no **`GET /api/books/:id`** show route; librarians use **edit** to load one book by id (members can use **index** or **search**).
 
 ```http
 GET /api/books/:id/edit
@@ -318,7 +339,7 @@ Authorization: Bearer <token>
 
 #### Create loan (member only)
 
-Checks out a copy for the **current member**. **`due_date`** defaults to **two weeks** after **`borrowed_at`** (usually “now” at creation).
+Checks out a copy for the **current member**. **`due_date`** defaults to **`BORROWING_LOAN_PERIOD_DAYS`** calendar days after **`borrowed_at`** (usually “now” at creation; default **14** days).
 
 ```http
 POST /api/borrowings
@@ -450,7 +471,7 @@ Authorization: Bearer <member-token>
 - **Active loan:** `returned_at` is null.
 - **One active loan per member per book** (enforced in the database).
 - **Availability:** a new loan is allowed only if active loans for that book are **strictly less than** **`total_copies`**.
-- **Default loan length:** **14 days** from **`borrowed_at`** to **`due_date`** unless you set them explicitly at the model layer (the API create path uses model defaults).
+- **Default loan length:** **`BORROWING_LOAN_PERIOD_DAYS`** days (default **14**) from **`borrowed_at`** to **`due_date`**, unless you set dates explicitly when creating the record outside the normal API path.
 
 ---
 
