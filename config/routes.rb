@@ -13,6 +13,9 @@ Rails.application.routes.draw do
         get :search
       end
     end
+
+    resources :librarian_invites, only: %i[create]
+    post "members/register", to: "member_registrations#create", as: :member_registration
   end
 
   # Defines the root path route ("/")

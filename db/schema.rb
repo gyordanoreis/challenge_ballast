@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_04_11_130001) do
+ActiveRecord::Schema[8.1].define(version: 2026_04_11_160001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -26,7 +26,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_11_130001) do
 
   create_table "librarians", force: :cascade do |t|
     t.datetime "created_at", null: false
+    t.bigint "invited_by_id"
     t.datetime "updated_at", null: false
+    t.index ["invited_by_id"], name: "index_librarians_on_invited_by_id"
   end
 
   create_table "members", force: :cascade do |t|
@@ -54,5 +56,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_11_130001) do
     t.index ["profile_type", "profile_id"], name: "index_users_on_profile"
   end
 
+  add_foreign_key "librarians", "librarians", column: "invited_by_id"
   add_foreign_key "sessions", "users"
 end
