@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Book < ApplicationRecord
+  has_many :borrowings, dependent: :restrict_with_exception
+
   validates :title, :author, :genre, :isbn, :total_copies, presence: true
 
   # Case-insensitive match on title, author, or genre (PostgreSQL ILIKE).

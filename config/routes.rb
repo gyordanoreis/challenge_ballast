@@ -16,6 +16,15 @@ Rails.application.routes.draw do
 
     resources :librarian_invites, only: %i[create]
     post "members/register", to: "member_registrations#create", as: :member_registration
+
+    resources :borrowings, only: %i[create] do
+      member do
+        patch :mark_returned
+      end
+    end
+
+    get "dashboard/librarian", to: "librarian_dashboards#show", as: :librarian_dashboard
+    get "dashboard/member", to: "member_dashboards#show", as: :member_dashboard
   end
 
   # Defines the root path route ("/")

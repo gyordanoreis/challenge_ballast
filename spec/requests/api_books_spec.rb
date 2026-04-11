@@ -1,0 +1,163 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+RSpec.describe "API books", type: :request do
+  before do
+    @password = RequestSpecHelpers::DEFAULT_PASSWORD
+
+    @librarian_profile = Librarian.create!
+    @librarian_user = User.create!(
+      email: "librarian-books@example.com",
+      password: @password,
+      password_confirmation: @password,
+      profile: @librarian_profile
+    )
+
+    @member_profile = Member.create!
+    @member_user = User.create!(
+      email: "member-books@example.com",
+      password: @password,
+      password_confirmation: @password,
+      profile: @member_profile
+    )
+
+    @book = Book.create!(
+      title: "Structure and Interpretation",
+      author: "Abelson et al.",
+      genre: "Computer Science",
+      isbn: "978-0262010771",
+      total_copies: 2
+    )
+
+    @book_attrs = {
+      title: "The Pragmatic Programmer",
+      author: "Hunt and Thomas",
+      genre: "Computer Science",
+      isbn: "978-0135957059",
+      total_copies: 5
+    }
+  end
+
+  it "forbids member from creating a book" do
+    post api_books_path, params: { book: @book_attrs }, headers: bearer_headers_for(@member_user), as: :json
+
+    expect(response).to have_http_status(:forbidden)
+    expect(JSON.parse(response.body)["error"]).to eq("Forbidden")
+  end
+
+  it "allows librarian to create a book" do
+    post api_books_path, params: { book: @book_attrs.merge(isbn: "978-1111111111") }, headers: bearer_headers_for(@librarian_user), as: :json
+
+    expect(response).to have_http_status(:created)
+    expect(JSON.parse(response.body)["title"]).to eq("The Pragmatic Programmer")
+  end
+
+  it "forbids member from editing a book" do
+    get edit_api_book_path(@book), headers: bearer_headers_for(@member_user)
+
+    expect(response).to have_http_status(:forbidden)
+    expect(JSON.parse(response.body)["error"]).to eq("Forbidden")
+  end
+
+  it "allows librarian to edit a book" do
+    get edit_api_book_path(@book), headers: bearer_headers_for(@librarian_user)
+
+    expect(response).to have_http_status(:ok)
+    body = JSON.parse(response.body)
+    expect(body["id"]).to eq(@book.id)
+    expect(body["title"]).to eq("Structure and Interpretation")
+  end
+
+  it "forbids member from updating a book" do
+    patch api_book_path(@book),
+      params: { book: { title: "Renamed" } },
+      headers: bearer_headers_for(@member_user),
+      as: :json
+
+    expect(response).to have_http_status(:forbidden)
+    expect(JSON.parse(response.body)["error"]).to eq("Forbidden")
+  end
+
+  it "allows librarian to update a book" do
+    patch api_book_path(@book),
+      params: { book: { title: "SICP", total_copies: 3 } },
+      headers: bearer_headers_for(@librarian_user),
+      as: :json
+
+    expect(response).to have_http_status(:ok)
+    body = JSON.parse(response.body)
+    expect(body["title"]).to eq("SICP")
+    expect(body["total_copies"]).to eq(3)
+    expect(body["author"]).to eq("Abelson et al.")
+  end
+
+  it "returns unauthorized for unauthenticated create" do
+    post api_books_path, params: { book: @book_attrs }, as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(JSON.parse(response.body)["error"]).to eq("Unauthorized")
+  end
+
+  it "forbids member from destroying a book" do
+    book = Book.create!(
+      title: "Disposable",
+      author: "Author",
+      genre: "Fiction",
+      isbn: "978-0000000001",
+      total_copies: 1
+    )
+
+    delete api_book_path(book), headers: bearer_headers_for(@member_user)
+
+    expect(response).to have_http_status(:forbidden)
+    expect(JSON.parse(response.body)["error"]).to eq("Forbidden")
+    expect(book.reload).to be_persisted
+  end
+
+  it "allows librarian to destroy a book" do
+    book = Book.create!(
+      title: "Another Disposable",
+      author: "Author",
+      genre: "Fiction",
+      isbn: "978-0000000002",
+      total_copies: 1
+    )
+
+    delete api_book_path(book), headers: bearer_headers_for(@librarian_user)
+
+    expect(response).to have_http_status(:no_content)
+    expect(Book.exists?(book.id)).to be false
+  end
+
+  it "allows member to search books by title case-insensitively" do
+    get search_api_books_path(q: "structure and"), headers: bearer_headers_for(@member_user)
+
+    expect(response).to have_http_status(:ok)
+    ids = JSON.parse(response.body).map { |row| row["id"] }
+    expect(ids).to include(@book.id)
+  end
+
+  it "allows librarian to search books by author case-insensitively" do
+    get search_api_books_path(q: "ABELSON"), headers: bearer_headers_for(@librarian_user)
+
+    expect(response).to have_http_status(:ok)
+    ids = JSON.parse(response.body).map { |row| row["id"] }
+    expect(ids).to include(@book.id)
+  end
+
+  it "allows authenticated user to search books by genre case-insensitively" do
+    get search_api_books_path(q: "computer science"), headers: bearer_headers_for(@member_user)
+
+    expect(response).to have_http_status(:ok)
+    body = JSON.parse(response.body)
+    expect(body.size).to be >= 1
+    expect(body.any? { |row| row["genre"] == "Computer Science" }).to be true
+  end
+
+  it "returns unauthorized for unauthenticated search" do
+    get search_api_books_path(q: "anything")
+
+    expect(response).to have_http_status(:unauthorized)
+  end
+end
