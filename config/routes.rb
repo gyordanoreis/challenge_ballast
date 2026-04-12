@@ -12,6 +12,8 @@ Rails.application.routes.draw do
       collection do
         get :search
       end
+
+      resources :borrowings, only: %i[index], module: :books
     end
 
     resources :librarian_invites, only: %i[create]

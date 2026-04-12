@@ -29,6 +29,10 @@ class BookPolicy < ApplicationPolicy
     user.present?
   end
 
+  def borrowings_index?
+    user.present?
+  end
+
   private
     def librarian?
       user&.profile_type == "Librarian"

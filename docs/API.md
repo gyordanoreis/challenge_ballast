@@ -39,6 +39,8 @@ Authorization: Bearer <token>
 
 The token encodes a server-side **session** record. It is **not** a JWT; treat it as an opaque secret.
 
+**Password rules:** new passwords (**member registration**, **password reset**, and similar flows) must be at least **8** characters. Sign-in accepts whatever was stored for the account.
+
 ### When authentication is required
 
 Most `/api/*` routes require a valid Bearer token. Endpoints that allow anonymous access are called out below.
@@ -64,6 +66,7 @@ Each user has a **`profile_type`** of either **`Librarian`** or **`Member`** (se
 | Books: create, read-for-edit, update, delete | Yes | No |
 | Books: search | Yes | Yes |
 | Borrow a book | No | Yes |
+| List borrowings for a book (`GET /api/books/:book_id/borrowings`) | All loans for that book | Own loans for that book only |
 | Mark borrowing returned | Yes | No |
 | Librarian dashboard | Yes | No |
 | Member dashboard | No | Yes |
@@ -359,6 +362,40 @@ Authorization: Bearer <token>
 
 ### Borrowings
 
+#### List borrowings for a book (any authenticated user)
+
+Returns a JSON **array** of loans for the given **`book_id`**. **Librarians** see every borrowing for that book; **members** see only borrowings where they are the borrower. Each object includes **`member_email`**, **`borrowed_at`**, and **`due_date`** (plus **`id`** and **`book_id`**).
+
+Optional query **`scope`** (exactly one of): **`active`**, **`overdue`**, or **`due_today`**, matching the `Borrowing` model scopes (`active` = not returned; **`overdue`** = active and past **`due_date`**; **`due_today`** = active with **`due_date`** on the server’s current calendar day in the app time zone). Omit **`scope`** to return all borrowings allowed for your role (no extra filter).
+
+```http
+GET /api/books/1/borrowings
+Authorization: Bearer <token>
+
+GET /api/books/1/borrowings?scope=overdue
+Authorization: Bearer <token>
+```
+
+**Responses**
+
+- **200 OK** — JSON array, e.g.:
+
+```json
+[
+  {
+    "id": 10,
+    "book_id": 1,
+    "member_email": "reader@example.com",
+    "borrowed_at": "2026-04-11T12:00:00.000Z",
+    "due_date": "2026-04-25T12:00:00.000Z"
+  }
+]
+```
+
+- **401** if not signed in.
+- **404** if **`book_id`** does not exist (empty body).
+- **400 Bad Request** — unknown **`scope`**: `{ "error": "Invalid scope." }`.
+
 #### Create loan (member only)
 
 Checks out a copy for the **current member**. **`due_date`** defaults to **`BORROWING_LOAN_PERIOD_DAYS`** calendar days after **`borrowed_at`** (usually “now” at creation; default **14** days).
@@ -505,7 +542,7 @@ Replace host, emails, and tokens.
 # Sign in
 curl -sS -X POST http://localhost:3000/api/session \
   -H "Content-Type: application/json" \
-  -d '{"user":{"email":"member@example.com","password":"secret"}}'
+  -d '{"user":{"email":"member@example.com","password":"my-secret"}}'
 
 # Search (use token from previous response)
 curl -sS "http://localhost:3000/api/books/search?q=fiction" \

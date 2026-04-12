@@ -34,6 +34,7 @@ Rails **API-only** backend for a small library: **books**, **loans (borrowings)*
 | **Bearer token** | After sign-in or member registration, the client receives an opaque **`token`** produced by **`SessionToken`** (Rails message verifier over the session id). Clients send `Authorization: Bearer <token>`. |
 | **Polymorphic profile** | `User` belongs to **`profile`** (`Librarian` or **`Member`**). Role is reflected in JSON as `profile_type` / `profile_id` so clients can branch UI without extra round-trips. |
 | **Rate limits** | Applied to sign-in, sign-out, and password-reset **request** actions to reduce brute-force noise. |
+| **Password length** | **`User`** validates **`password`** minimum **8** characters (`allow_blank` so unchanged passwords on update are fine). Applies to registration, password reset, and the **`librarian:bootstrap_first`** rake task. |
 
 Sign-in: `POST /api/session`. Sign-out: `DELETE /api/session` with the Bearer token.
 
@@ -44,7 +45,7 @@ Sign-in: `POST /api/session`. Sign-out: `DELETE /api/session` with the Bearer to
 | Area | Rule |
 |------|------|
 | **Books** | Librarians: create, read-for-edit (`GET /api/books/:id/edit`), update, destroy. **Any signed-in user**: **list** (`GET /api/books`), **show** (`GET /api/books/:id`), and **search** (`GET /api/books/search?q=…`). |
-| **Borrowings** | **Members** create loans (`POST /api/borrowings`). **Librarians** mark returns (`PATCH /api/borrowings/:id/mark_returned`). |
+| **Borrowings** | **Members** create loans (`POST /api/borrowings`). **Librarians** mark returns (`PATCH /api/borrowings/:id/mark_returned`). **Any signed-in user** may **list borrowings for a book** (`GET /api/books/:book_id/borrowings`); librarians see all loans for that book, members only their own. Optional **`scope`** (`active`, `overdue`, `due_today`) filters the list; implemented by **`BookBorrowingsIndexService`**. |
 | **Librarian invites** | Only **librarians** may `POST /api/librarian_invites`. |
 
 Forbidden actions return **403** with JSON `{ "error": "Forbidden" }` where applicable; missing/invalid session returns **401**.
