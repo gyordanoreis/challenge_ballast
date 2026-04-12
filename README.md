@@ -20,7 +20,7 @@ Rails **API-only** backend for a small library: **books**, **loans (borrowings)*
 | **Rails ~> 8.1**, **PostgreSQL** | Default Rails 8 API stack with a relational model for books, users, and loans. |
 | **Pundit** | Explicit policy objects per resource (`BookPolicy`, `BorrowingPolicy`, etc.) instead of ad hoc `if` checks in controllers. |
 | **`bcrypt` + `has_secure_password`** | Passwords stored as `password_digest`; |
-| **Jbuilder** | Present in the Gemfile for JSON if needed; most controllers render hashes directly. |
+| **Jbuilder** | JSON bodies are built in **`app/views/**/*.json.jbuilder`** (and shared partials under **`app/views/api/shared/`**) so response shapes stay in one place; controllers set instance variables and call **`render`** / **`render partial:`**. Empty responses still use **`head`**. |
 
 ---
 
@@ -74,7 +74,7 @@ Forbidden actions return **403** with JSON `{ "error": "Forbidden" }` where appl
 
 | Decision | Detail |
 |----------|--------|
-| **Request** | `POST /api/passwords` with `user[email]` — **always 202 Accepted** with an empty body, so the API does not confirm whether an email address exists. This is to avoid brute force prying strategies  |
+| **Request** | `POST /api/passwords` with `user[email]` — **always 202 Accepted** with an empty body, so the API does not confirm whether an email address exists. Avoids brute-force prying.  |
 | **Deliver later** | Reset email is enqueued with **`deliver_later`**, async for better performance. |
 | **Complete reset** | `PATCH /api/passwords/:token` with `user[password]` and `user[password_confirmation]`; on success, **all sessions for that user are destroyed** so old Bearer tokens stop working. |
 
@@ -95,8 +95,8 @@ Forbidden actions return **403** with JSON `{ "error": "Forbidden" }` where appl
 
 | Decision | Detail |
 |----------|--------|
-| **Implementation** | PostgreSQL **`ILIKE`** on title, author, and genre; blank query returns no rows. |
-| **Response shape** | Search uses **`pluck`** into a fixed column list, then builds an array of JSON objects (consistent keys, no N+1 for this path). |
+| **Implementation** | PostgreSQL **`ILIKE`** on title, author, and genre; blank query returns no rows. Uses sanitized method for security reasons. |
+| **Response shape** | Search uses **`pluck`** into a fixed column list, then builds an array of JSON objects. |
 
 ---
 

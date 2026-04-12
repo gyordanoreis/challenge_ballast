@@ -41,7 +41,7 @@ module Authentication
 
     def render_unauthorized
       skip_authorization if respond_to?(:skip_authorization, true)
-      render json: { error: "Unauthorized" }, status: :unauthorized
+      render partial: "api/shared/single_error", locals: { message: "Unauthorized" }, formats: :json, status: :unauthorized
     end
 
     def bearer_token

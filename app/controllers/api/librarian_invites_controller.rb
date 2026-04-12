@@ -22,33 +22,29 @@ module Api
 
       email = User.normalize_value_for(:email, invite_params[:email].to_s)
       if email.blank? || User.exists?(email: email)
-        return render json: { error: "Invalid or email already taken." }, status: :unprocessable_entity
+        return render partial: "api/shared/single_error",
+          locals: { message: "Invalid or email already taken." },
+          formats: :json,
+          status: :unprocessable_entity
       end
 
       random_password = SecureRandom.hex(24)
-      librarian = nil
-      user = nil
       ActiveRecord::Base.transaction do
-        librarian = Librarian.create!(invited_by: inviter)
-        user = User.create!(
+        @librarian = Librarian.create!(invited_by: inviter)
+        @user = User.create!(
           email: email,
           password: random_password,
           password_confirmation: random_password,
-          profile: librarian
+          profile: @librarian
         )
       end
 
-      PasswordsMailer.reset(user).deliver_now
+      PasswordsMailer.reset(@user).deliver_now
 
-      render json: {
-        librarian_id: librarian.id,
-        user_id: user.id,
-        email: user.email,
-        invited_by_id: librarian.invited_by_id,
-        message: "Password reset email sent."
-      }, status: :created
+      render :create, formats: :json, status: :created
     rescue ActiveRecord::RecordInvalid => e
-      render json: { errors: e.record.errors.full_messages }, status: :unprocessable_entity
+      @validation_errors = e.record.errors.full_messages
+      render partial: "api/shared/validation_errors", formats: :json, status: :unprocessable_entity
     end
 
     private
@@ -58,7 +54,7 @@ module Api
 
       def user_not_authorized
         skip_authorization
-        render json: { error: "Forbidden" }, status: :forbidden
+        render_json_forbidden
       end
   end
 end

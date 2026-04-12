@@ -28,9 +28,10 @@ module Api
       authorize @borrowing, :create?, policy_class: BorrowingPolicy
 
       if @borrowing.save
-        render json: borrowing_json(@borrowing), status: :created
+        render partial: "api/borrowings/borrowing", locals: { borrowing: @borrowing }, formats: :json, status: :created
       else
-        render json: { errors: @borrowing.errors.full_messages }, status: :unprocessable_entity
+        @validation_errors = @borrowing.errors.full_messages
+        render partial: "api/shared/validation_errors", formats: :json, status: :unprocessable_entity
       end
     end
 
@@ -48,7 +49,7 @@ module Api
         returned_at: Time.current,
         librarian: librarian_profile
       )
-      render json: borrowing_json(@borrowing)
+      render partial: "api/borrowings/borrowing", locals: { borrowing: @borrowing }, formats: :json
     end
 
     private
@@ -56,23 +57,9 @@ module Api
         params.require(:borrowing).permit(:book_id)
       end
 
-      def borrowing_json(borrowing)
-        {
-          id: borrowing.id,
-          book_id: borrowing.book_id,
-          member_id: borrowing.member_id,
-          librarian_id: borrowing.librarian_id,
-          borrowed_at: borrowing.borrowed_at,
-          due_date: borrowing.due_date,
-          returned_at: borrowing.returned_at,
-          created_at: borrowing.created_at,
-          updated_at: borrowing.updated_at
-        }
-      end
-
       def user_not_authorized
         skip_authorization
-        render json: { error: "Forbidden" }, status: :forbidden
+        render_json_forbidden
       end
   end
 end

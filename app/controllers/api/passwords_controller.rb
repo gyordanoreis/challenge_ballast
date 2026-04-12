@@ -21,7 +21,8 @@ module Api
         @user.sessions.destroy_all
         head :no_content
       else
-        render json: { errors: @user.errors.full_messages }, status: :unprocessable_entity
+        @validation_errors = @user.errors.full_messages
+        render partial: "api/shared/validation_errors", formats: :json, status: :unprocessable_entity
       end
     end
 
@@ -43,7 +44,10 @@ module Api
       def set_user_by_token
         @user = User.find_by_password_reset_token!(params[:token])
       rescue ActiveSupport::MessageVerifier::InvalidSignature, ActiveRecord::RecordNotFound
-        render json: { error: "Invalid or expired password reset token." }, status: :unprocessable_entity
+        render partial: "api/shared/single_error",
+          locals: { message: "Invalid or expired password reset token." },
+          formats: :json,
+          status: :unprocessable_entity
       end
   end
 end

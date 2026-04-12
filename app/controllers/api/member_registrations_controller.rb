@@ -7,7 +7,10 @@ module Api
     def create
       email = User.normalize_value_for(:email, registration_params[:email].to_s)
       if email.blank? || User.exists?(email: email)
-        return render json: { error: "An account with this email already exists." }, status: :unprocessable_entity
+        return render partial: "api/shared/single_error",
+          locals: { message: "An account with this email already exists." },
+          formats: :json,
+          status: :unprocessable_entity
       end
 
       user = nil
@@ -22,17 +25,12 @@ module Api
       end
 
       session = start_new_session_for(user)
-      render json: {
-        token: SessionToken.encode(session.id),
-        user: {
-          id: user.id,
-          email: user.email,
-          profile_type: user.profile_type,
-          profile_id: user.profile_id
-        }
-      }, status: :created
+      @session_token = SessionToken.encode(session.id)
+      @user = user
+      render :create, formats: :json, status: :created
     rescue ActiveRecord::RecordInvalid => e
-      render json: { errors: e.record.errors.full_messages }, status: :unprocessable_entity
+      @validation_errors = e.record.errors.full_messages
+      render partial: "api/shared/validation_errors", formats: :json, status: :unprocessable_entity
     end
 
     private

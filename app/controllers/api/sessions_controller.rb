@@ -14,12 +14,14 @@ module Api
 
       if user
         session = start_new_session_for(user)
-        render json: {
-          token: SessionToken.encode(session.id),
-          user: user_payload(user)
-        }, status: :created
+        @session_token = SessionToken.encode(session.id)
+        @user = user
+        render :create, formats: :json, status: :created
       else
-        render json: { error: "Invalid email or password." }, status: :unauthorized
+        render partial: "api/shared/single_error",
+          locals: { message: "Invalid email or password." },
+          formats: :json,
+          status: :unauthorized
       end
     end
 
@@ -37,15 +39,6 @@ module Api
         return if raw.blank?
 
         User.normalize_value_for(:email, raw)
-      end
-
-      def user_payload(user)
-        {
-          id: user.id,
-          email: user.email,
-          profile_type: user.profile_type,
-          profile_id: user.profile_id
-        }
       end
   end
 end

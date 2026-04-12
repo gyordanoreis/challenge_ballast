@@ -1,6 +1,6 @@
 # Library API — usage guide
 
-This application is a **JSON-only HTTP API** (Rails API mode). There is no HTML UI for library operations; clients must send and parse JSON (except the health check, which returns a plain body).
+This application is a **JSON-only HTTP API** (Rails API mode). There is no HTML UI for library operations; clients must send and parse JSON (except the health check, which returns a plain body). Response bodies are rendered with **Jbuilder** templates under `app/views/api/` (shared fragments under `app/views/api/shared/`).
 
 **Base URL:** use your deployed host (e.g. `https://api.example.com`) or local server (`http://localhost:3000`). All API paths below are rooted at `/api` unless noted.
 
