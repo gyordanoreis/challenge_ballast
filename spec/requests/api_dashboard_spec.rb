@@ -95,6 +95,38 @@ RSpec.describe "API librarian and member dashboards", type: :request do
     expect(overdue.first["book_title"]).to eq("Late")
   end
 
+  it "includes returned_borrowings for past returns" do
+    travel_to Time.zone.parse("2026-06-01 12:00:00") do
+      Borrowing.create!(
+        member: @member,
+        book: @book,
+        borrowed_at: 2.weeks.ago,
+        due_date: 1.week.ago,
+        returned_at: 3.days.ago
+      )
+      Borrowing.create!(
+        member: @member,
+        book: Book.create!(title: "Still Out", author: "A", genre: "G", isbn: "978-dash-ret-1", total_copies: 2),
+        borrowed_at: 1.day.ago,
+        due_date: 2.weeks.from_now,
+        returned_at: nil
+      )
+
+      get api_member_dashboard_path, headers: bearer_headers_for(@member_user)
+    end
+
+    expect(response).to have_http_status(:ok)
+    body = JSON.parse(response.body)
+    expect(body["borrowings"].size).to eq(1)
+    expect(body["borrowings"].first["book_title"]).to eq("Still Out")
+
+    returned = body["returned_borrowings"]
+    expect(returned.size).to eq(1)
+    expect(returned.first["book_title"]).to eq("Dash Book")
+    expect(returned.first["returned_at"]).to be_present
+    expect(returned.first["is_overdue"]).to be false
+  end
+
   it "forbids member from librarian dashboard" do
     get api_librarian_dashboard_path, headers: bearer_headers_for(@member_user)
 

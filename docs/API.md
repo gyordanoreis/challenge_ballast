@@ -569,14 +569,32 @@ Authorization: Bearer <member-token>
       "book_title": "…",
       "borrowed_at": "…",
       "due_date": "…",
+      "returned_at": null,
       "is_overdue": false
     }
   ],
-  "overdue_borrowings": []
+  "overdue_borrowings": [],
+  "returned_borrowings": [
+    {
+      "borrowing_id": 2,
+      "book_id": 3,
+      "book_title": "…",
+      "borrowed_at": "…",
+      "due_date": "…",
+      "returned_at": "2026-04-10T15:00:00.000Z",
+      "is_overdue": false
+    }
+  ]
 }
 ```
 
-`overdue_borrowings` is the subset of active loans where **`due_date`** is before the current server time. **403** if not a member.
+**`borrowings`:** active loans (`returned_at` null), ordered by **`due_date`**. Each row includes **`returned_at`** (always **`null`** here) and **`is_overdue`** (true when still out and **`due_date`** is before the current server time).
+
+**`overdue_borrowings`:** subset of **`borrowings`** that are overdue.
+
+**`returned_borrowings`:** past loans for this member (`returned_at` set), most recently returned first. **`is_overdue`** is always **`false`**.
+
+**403** if not a member.
 
 ---
 

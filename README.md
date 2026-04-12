@@ -1,150 +1,108 @@
 # Challenge Book — Library API
 
-Rails **API-only** backend for a small library: **books**, **loans (borrowings)**, **librarians**, **members**, **sessions**, and **dashboards**.
+Rails **API-only** service for a small library: books, borrowings (loans), members, librarians, bearer-token sessions, and JSON dashboards.
 
-**Docs discipline:** keep **`docs/API.md`** aligned with **`config/routes.rb`** and API controllers whenever routes or actions change. Update this **`README.md`** when you change an architectural or authorization decision that the README describes.
+## Documentation
 
----
-
-## Quick links
-
-- **[API usage (endpoints, auth, examples)](docs/API.md)** — how to call the HTTP API.
-- **Loan duration:** set **`BORROWING_LOAN_PERIOD_DAYS`** (optional; default `14`) for new borrowings.
-- **Run tests:** `bin/rspec`
-- **Local CI script:** `bin/ci` (style, security scans, RSpec, seeds)
+| Document | Description |
+|----------|-------------|
+| **[docs/API.md](docs/API.md)** | HTTP reference: routes, auth, request/response shapes, status codes, examples. |
+| **[docs/decisions.md](docs/decisions.md)** | Architecture and product decisions (auth, Pundit, borrowing rules, onboarding, testing). |
 
 ---
 
-## Stack
+## Prerequisites
 
-| Choice | Rationale |
-|--------|-----------|
-| **Rails ~> 8.1**, **PostgreSQL** | Default Rails 8 API stack with a relational model for books, users, and loans. |
-| **Pundit** | Explicit policy objects per resource (`BookPolicy`, `BorrowingPolicy`, etc.) instead of ad hoc `if` checks in controllers. |
-| **`bcrypt` + `has_secure_password`** | Passwords stored as `password_digest`; |
-| **Jbuilder** | JSON bodies are built in **`app/views/**/*.json.jbuilder`** (and shared partials under **`app/views/api/shared/`**) so response shapes stay in one place; controllers set instance variables and call **`render`** / **`render partial:`**. Empty responses still use **`head`**. |
+- **Ruby** — version in [`.ruby-version`](.ruby-version) (e.g. **3.4.9**). Use **rbenv**, **asdf**, **mise**, or your system Ruby manager.
+- **PostgreSQL** — running locally and reachable with the credentials in [`config/database.yml`](config/database.yml) (defaults are suitable for Docker/dev containers; adjust `ENV` if needed).
+- **Bundler** — `gem install bundler` if you do not have it.
 
 ---
 
-## Authentication and identity
+## Development containers (optional)
 
-| Decision | Detail |
-|----------|--------|
-| **No browser cookies** | Sessions are **database-backed** (`Session` belongs to `User`). |
-| **Bearer token** | After sign-in or member registration, the client receives an opaque **`token`** produced by **`SessionToken`** (Rails message verifier over the session id). Clients send `Authorization: Bearer <token>`. |
-| **Polymorphic profile** | `User` belongs to **`profile`** (`Librarian` or **`Member`**). Role is reflected in JSON as `profile_type` / `profile_id` so clients can branch UI without extra round-trips. |
-| **Rate limits** | Applied to sign-in, sign-out, and password-reset **request** actions to reduce brute-force noise. |
-| **Password length** | **`User`** validates **`password`** minimum **8** characters (`allow_blank` so unchanged passwords on update are fine). Applies to registration, password reset, and the **`librarian:bootstrap_first`** rake task. |
+This repo includes a **[Dev Container](https://containers.dev/)** configuration under [`.devcontainer/`](.devcontainer/) for **VS Code** or **Cursor** (and compatible tools).
 
-Sign-in: `POST /api/session`. Sign-out: `DELETE /api/session` with the Bearer token.
-
----
-
-## Who can do what (authorization)
-
-| Area | Rule |
+| File | Role |
 |------|------|
-| **Books** | Librarians: create, read-for-edit (`GET /api/books/:id/edit`), update, destroy. **Any signed-in user**: **list** (`GET /api/books`) and **search** (`GET /api/books/search?q=…`) return **`{ "books": [...], "meta": { page, per_page, total_count, total_pages } }`** with optional **`page`** / **`per_page`** query params; **show** (`GET /api/books/:id`). |
-| **Borrowings** | **Members** create loans (`POST /api/borrowings`). **Librarians** mark returns (`PATCH /api/borrowings/:id/mark_returned`). **Any signed-in user** may **list borrowings for a book** (`GET /api/books/:book_id/borrowings`) with the same **`meta`** pagination pattern; librarians see all loans for that book, members only their own. Optional **`scope`** (`active`, `overdue`, `due_today`) filters the list; implemented by **`BookBorrowingsIndexService`**. |
-| **Librarian invites** | Only **librarians** may `POST /api/librarian_invites`. |
+| [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) | Compose-based dev container: service **`rails-app`**, workspace mount, forwarded ports, env (e.g. **`DB_HOST=postgres`**). |
+| [`.devcontainer/compose.yaml`](.devcontainer/compose.yaml) | **`rails-app`** (Ruby app image), **`postgres`** (**16.1**, user/password **`postgres`**), **`selenium/standalone-chromium`** (for stack parity; this API project does not require it for default specs). |
+| [`.devcontainer/Dockerfile`](.devcontainer/Dockerfile) | Ruby image aligned with [`.ruby-version`](.ruby-version); **`BINDING=0.0.0.0`** so Rails is reachable from the host. |
 
-Forbidden actions return **403** with JSON `{ "error": "Forbidden" }` where applicable; missing/invalid session returns **401**.
+**How to use it**
 
----
+1. Install [Docker](https://docs.docker.com/get-docker/) (and, on Windows, [WSL 2](https://learn.microsoft.com/windows/wsl/) if you use that workflow).
+2. Open the folder in **VS Code** or **Cursor**, run **“Dev Containers: Reopen in Container”** (or equivalent).
+3. After the container is created, **`postCreateCommand`** runs **`BUNDLE_JOBS=1 bin/setup --skip-server`**, which installs gems and runs **`bin/rails db:prepare`** against the Compose **Postgres** service.
 
-## Borrowing model
+**Ports:** **3000** (Rails) and **5432** (Postgres) are forwarded to your machine by default (`forwardPorts` in `devcontainer.json`).
 
-| Decision | Detail |
-|----------|--------|
-| **Loan length** | **`BORROWING_LOAN_PERIOD_DAYS`** (default **14**): **calendar** days from the **date** of `borrowed_at` (in the app time zone) to the due **date**. **`due_date`** is always stored as **end of that due day** (`23:59:59.999…` in the zone via `end_of_day`), not “exactly N×24 hours after checkout,” so loans are not sensitive to the time of day the book was borrowed. Invalid or non-positive `BORROWING_LOAN_PERIOD_DAYS` falls back to **14**. |
-| **Availability** | A member may borrow only if active loans for that book are **strictly less than** `Book#total_copies`. |
-| **One active loan per member per book** | Enforced with a **partial unique index** on `(member_id, book_id)` where `returned_at` IS NULL. |
-| **Return processing** | **`returned_at`** is set when a librarian marks the loan returned; **`librarian_id`** records which librarian processed the return. Already-returned loans are not updated again (**404** on mark-returned). |
+From there, use the same commands as below (**`db:seed`**, **`bin/rails server`**, **`bin/rspec`**, etc.) inside the integrated terminal.
 
 ---
 
-## Onboarding:
+## Local development setup
 
-| Decision | Detail |
-|----------|--------|
-| **Members self-register** | `POST /api/members/register` is **public**; creates `Member` + `User` and returns a **session token** immediately (same convenience as sign-in). |
-| **Librarians are invited** | A signed-in librarian **`POST /api/librarian_invites`** with an email creates a new **`Librarian`** (with `invited_by`) + **`User`** with a **random password**, then sends **`PasswordsMailer`** so the invitee completes setup via the **password reset** flow (`PATCH /api/passwords/:token`). |
-| **Duplicate emails** | Normalized (strip/downcase); registration and invites reject duplicates with **422** and a stable error message where specified in controllers. |
-
----
-
-## Password reset
-
-| Decision | Detail |
-|----------|--------|
-| **Request** | `POST /api/passwords` with `user[email]` — **always 202 Accepted** with an empty body, so the API does not confirm whether an email address exists. Avoids brute-force prying.  |
-| **Deliver later** | Reset email is enqueued with **`deliver_later`**, async for better performance. |
-| **Complete reset** | `PATCH /api/passwords/:token` with `user[password]` and `user[password_confirmation]`; on success, **all sessions for that user are destroyed** so old Bearer tokens stop working. |
-
----
-
-## Dashboards (JSON)
-
-| Audience | Route | Purpose |
-|----------|-------|---------|
-| **Librarian** | `GET /api/dashboard/librarian` | Totals: **`total_unique_books`** (distinct titles / `Book` count), **`total_books`** (sum of **`total_copies`**), count of **active** borrowings, loans **due today**, and **members with overdue** active loans. |
-| **Member** | `GET /api/dashboard/member` | Active loans with **due dates**, **`is_overdue`**, and a dedicated **`overdue_borrowings`** array. |
-
-“Due today” and “overdue” use server time and the `Borrowing` scopes (`due_today`, `overdue`, `active`).
-
----
-
-## Books search
-
-| Decision | Detail |
-|----------|--------|
-| **Implementation** | PostgreSQL **`ILIKE`** on title, author, and genre; blank query returns no rows. Uses sanitized method for security reasons. |
-| **Response shape** | Search reuses the book **index** Jbuilder: **`books`** + **`meta`** pagination (same as **`GET /api/books`**). |
-
----
-
-## Testing
-
-| Decision | Detail |
-|----------|--------|
-| **RSpec** | The suite uses **RSpec** (`rspec-rails`). Request specs live under **`spec/requests/`**; model specs under **`spec/models/`**. |
-| **Shared helpers** | **`spec/support/request_spec_helpers.rb`** provides **`bearer_headers_for`** for authenticated request examples. |
-| **Time-sensitive behavior** | **`ActiveSupport::Testing::TimeHelpers`** (e.g. `travel_to`) for due dates and dashboards. |
-| **Password reset mail** | Specs use **`ActiveJob::TestHelper`** + **`perform_enqueued_jobs`** because reset delivery is async. |
-
-Run: **`bin/rspec`**. CI (`config/ci.rb` and GitHub Actions) runs **`bin/rspec`** after **`db:test:prepare`**.
-
----
-
-## Generators
-
-Rails generators are configured to use **RSpec** as the test framework (`config.application.config.generators`).
-
----
-
-## Local setup (typical)
-
-Prerequisites: **Ruby** (see **`.ruby-version`**), **PostgreSQL**, **Bundler**.
+From the repository root (or from the dev container workspace):
 
 ```bash
 bundle install
 bin/rails db:prepare
+```
+
+Create the database (if needed), run migrations, and load the schema.
+
+### Optional: sample data (development only)
+
+```bash
+bin/rails db:seed
+```
+
+Seeds add Faker-backed books (toward **100** titles), demo users (`seed-librarian-*@example.dev`, `seed-member-*@example.dev`), and sample borrowings. The seed task prints the shared demo password (see [`db/seeds.rb`](db/seeds.rb)).
+
+### First librarian (no seed librarian yet)
+
+If you need a librarian outside the seed emails:
+
+```bash
+FIRST_LIBRARIAN_EMAIL=you@example.com FIRST_LIBRARIAN_PASSWORD='your-password-here' bin/rails librarian:bootstrap_first
+```
+
+Password must be at least **8** characters.
+
+### Run the API
+
+```bash
 bin/rails server
 ```
 
-Use **`docs/API.md`** for HTTP paths, headers, and example payloads.
+By default the app listens on **port 3000** (see Puma / `config/puma.rb`). Health check: **`GET /up`** (no `/api` prefix).
+
+### Environment variables (common)
+
+| Variable | Purpose |
+|----------|---------|
+| **`BORROWING_LOAN_PERIOD_DAYS`** | Loan length in calendar days (default **14**). |
+| **`CORS_ORIGINS`** | Development: comma-separated allowed `Origin` values for browser clients; see [`config/initializers/cors.rb`](config/initializers/cors.rb). |
+
+Details appear in [docs/API.md](docs/API.md) and [docs/decisions.md](docs/decisions.md).
 
 ---
 
-## Documentation split
+## Tests and CI
 
-| Document | Contents |
-|----------|----------|
-| **`README.md`** (this file) | Why the app is shaped this way: auth, roles, borrowing rules, onboarding, testing, CI. |
-| **`docs/API.md`** | Operator-focused reference: every endpoint, status codes, and request/response shapes—must stay in sync with routes and public API behavior. |
+```bash
+bin/rspec
+```
+
+Project style and checks (see [`config/ci.rb`](config/ci.rb)):
+
+```bash
+bin/ci
+```
 
 ---
 
 ## License / challenge context
 
-This repository is structured as a **challenge** or exercise project. Adjust licensing or deployment notes here if you publish it.
+This repository is structured as a challenge or exercise project. Adjust licensing or deployment notes as needed.

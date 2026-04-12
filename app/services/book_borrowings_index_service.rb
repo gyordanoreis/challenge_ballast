@@ -2,7 +2,7 @@
 
 # Builds the borrowings relation for a book, filtered by viewer role and optional scope.
 class BookBorrowingsIndexService
-  ALLOWED_SCOPES = %w[active overdue due_today].freeze
+  ALLOWED_SCOPES = %w[active overdue due_today returned].freeze
 
   Outcome = Struct.new(:borrowings, :error, keyword_init: true) do
     def success?
@@ -44,6 +44,7 @@ class BookBorrowingsIndexService
       when "active" then rel.active
       when "overdue" then rel.overdue
       when "due_today" then rel.due_today
+      when "returned" then rel.returned
       end
     end
 end

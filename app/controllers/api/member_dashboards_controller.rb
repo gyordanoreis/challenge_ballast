@@ -14,7 +14,9 @@ module Api
     def show
       authorize :dashboard, :member?, policy_class: DashboardPolicy
 
-      @active_borrowings = Current.user.profile.borrowings.active.includes(:book).order(:due_date)
+      member = Current.user.profile
+      @active_borrowings = member.borrowings.active.includes(:book).order(:due_date)
+      @returned_borrowings = member.borrowings.returned.includes(:book).order(returned_at: :desc)
 
       render :show, formats: :json
     end
