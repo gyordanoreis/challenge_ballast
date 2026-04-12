@@ -50,7 +50,15 @@ group :development, :test do
   gem "rubocop-rails-omakase", require: false
 end
 
+group :test do
+  # Detect N+1 queries and unused eager loading during specs [https://github.com/flyerhzm/bullet]
+  gem "bullet"
+end
+
 group :development do
+  # Allow a separate frontend (e.g. React on another port) to call the API from the browser [https://github.com/cyu/rack-cors]
+  gem "rack-cors"
+
   # Use console on exceptions pages [https://github.com/rails/web-console]
   gem "web-console"
 end

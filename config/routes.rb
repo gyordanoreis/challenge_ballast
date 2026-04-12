@@ -8,7 +8,7 @@ Rails.application.routes.draw do
   namespace :api do
     resource :session, only: %i[create destroy]
     resources :passwords, param: :token, only: %i[create update]
-    resources :books, only: %i[index create edit update destroy] do
+    resources :books, only: %i[index show create edit update destroy] do
       collection do
         get :search
       end

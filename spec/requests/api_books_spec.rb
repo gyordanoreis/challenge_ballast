@@ -62,6 +62,28 @@ RSpec.describe "API books (index, librarian CRUD, authenticated search)", type: 
     expect(response).to have_http_status(:unauthorized)
   end
 
+  it "allows member to show a book" do
+    get api_book_path(@book), headers: bearer_headers_for(@member_user)
+
+    expect(response).to have_http_status(:ok)
+    body = JSON.parse(response.body)
+    expect(body["id"]).to eq(@book.id)
+    expect(body["title"]).to eq("Structure and Interpretation")
+  end
+
+  it "allows librarian to show a book" do
+    get api_book_path(@book), headers: bearer_headers_for(@librarian_user)
+
+    expect(response).to have_http_status(:ok)
+    expect(JSON.parse(response.body)["isbn"]).to eq("978-0262010771")
+  end
+
+  it "returns unauthorized for unauthenticated show" do
+    get api_book_path(@book)
+
+    expect(response).to have_http_status(:unauthorized)
+  end
+
   it "forbids member from creating a book" do
     post api_books_path, params: { book: @book_attrs }, headers: bearer_headers_for(@member_user), as: :json
 

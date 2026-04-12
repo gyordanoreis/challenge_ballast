@@ -1,6 +1,8 @@
 # Challenge Book — Library API
 
-Rails **API-only** backend for a small library: **books**, **loans (borrowings)**, **librarians**, **members**, **sessions**, and **dashboards**. 
+Rails **API-only** backend for a small library: **books**, **loans (borrowings)**, **librarians**, **members**, **sessions**, and **dashboards**.
+
+**Docs discipline:** keep **`docs/API.md`** aligned with **`config/routes.rb`** and API controllers whenever routes or actions change. Update this **`README.md`** when you change an architectural or authorization decision that the README describes.
 
 ---
 
@@ -41,7 +43,7 @@ Sign-in: `POST /api/session`. Sign-out: `DELETE /api/session` with the Bearer to
 
 | Area | Rule |
 |------|------|
-| **Books** | Librarians: create, edit, update, destroy. **Any signed-in user**: **list** (`GET /api/books`) and **search** (`GET /api/books/search?q=…`). There is no `GET /api/books/:id` show route—use **index**, **search**, or librarian **edit**. |
+| **Books** | Librarians: create, read-for-edit (`GET /api/books/:id/edit`), update, destroy. **Any signed-in user**: **list** (`GET /api/books`), **show** (`GET /api/books/:id`), and **search** (`GET /api/books/search?q=…`). |
 | **Borrowings** | **Members** create loans (`POST /api/borrowings`). **Librarians** mark returns (`PATCH /api/borrowings/:id/mark_returned`). |
 | **Librarian invites** | Only **librarians** may `POST /api/librarian_invites`. |
 
@@ -138,7 +140,7 @@ Use **`docs/API.md`** for HTTP paths, headers, and example payloads.
 | Document | Contents |
 |----------|----------|
 | **`README.md`** (this file) | Why the app is shaped this way: auth, roles, borrowing rules, onboarding, testing, CI. |
-| **`docs/API.md`** | Operator-focused reference: every endpoint, status codes, and request/response shapes. |
+| **`docs/API.md`** | Operator-focused reference: every endpoint, status codes, and request/response shapes—must stay in sync with routes and public API behavior. |
 
 ---
 

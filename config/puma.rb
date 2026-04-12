@@ -28,8 +28,13 @@
 threads_count = ENV.fetch("RAILS_MAX_THREADS", 3)
 threads threads_count, threads_count
 
-# Specifies the `port` that Puma will listen on to receive requests; default is 3000.
-port ENV.fetch("PORT", 3000)
+# Bind on all interfaces in development so Docker / another container can reach this app.
+# In other environments keep the default `port` binding.
+if (ENV["RAILS_ENV"] || ENV["RACK_ENV"] || "development") == "development"
+  bind "tcp://0.0.0.0:#{ENV.fetch("PORT", 3000)}"
+else
+  port ENV.fetch("PORT", 3000)
+end
 
 # Allow puma to be restarted by `bin/rails restart` command.
 plugin :tmp_restart

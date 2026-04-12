@@ -3,6 +3,9 @@ require "active_support/core_ext/integer/time"
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
 
+  # Allow requests when Host is a Docker service name, LAN IP, etc. (see also CORS in config/initializers/cors.rb).
+  config.hosts = nil
+
   # Make code changes take effect immediately without server restart.
   config.enable_reloading = true
 

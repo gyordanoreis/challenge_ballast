@@ -2,6 +2,8 @@
 
 This application is a **JSON-only HTTP API** (Rails API mode). There is no HTML UI for library operations; clients must send and parse JSON (except the health check, which returns a plain body). Response bodies are rendered with **Jbuilder** templates under `app/views/api/` (shared fragments under `app/views/api/shared/`).
 
+**Keeping this file accurate:** whenever you add, remove, or change an API route or controller action, update this document (and **`README.md`** if it records a product or authorization decision) in the same change.
+
 **Base URL:** use your deployed host (e.g. `https://api.example.com`) or local server (`http://localhost:3000`). All API paths below are rooted at `/api` unless noted.
 
 **Content type:** send JSON with:
@@ -16,6 +18,12 @@ Accept: application/json
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | **`BORROWING_LOAN_PERIOD_DAYS`** | `14` | Days after **`borrowed_at`** until **`due_date`** for new loans. Must be a **positive integer**; otherwise the app uses **14**. |
+
+### Local frontend (development only)
+
+In **`RAILS_ENV=development`**, **rack-cors** allows browser `fetch` when the request **`Origin`** is allowed by **`config/initializers/cors.rb`**: either listed in **`CORS_ORIGINS`** (comma-separated exact origins), or—if that variable is unset—**`http`/`https`** origins whose host is **`localhost`**, **`127.0.0.1`**, **`::1`**, or a **private IPv4** address (typical Docker/LAN dev). Override with **`CORS_ORIGINS`** when you need a strict allowlist.
+
+**Puma** listens on **`0.0.0.0`** in development so another **Docker** container can reach the API on the published port (e.g. map **`3000:3000`**). **Host** checks are disabled in development (`config.hosts = nil`) so `Host` headers like a Compose service name still work.
 
 ---
 
@@ -52,6 +60,7 @@ Each user has a **`profile_type`** of either **`Librarian`** or **`Member`** (se
 | Capability | Librarian | Member |
 |------------|-----------|--------|
 | Books: list all (`GET /api/books`) | Yes | Yes |
+| Books: show one (`GET /api/books/:id`) | Yes | Yes |
 | Books: create, read-for-edit, update, delete | Yes | No |
 | Books: search | Yes | Yes |
 | Borrow a book | No | Yes |
@@ -246,6 +255,21 @@ Authorization: Bearer <token>
 - **200 OK** — JSON array (see **Search** below for field names).
 - **401** if not signed in.
 
+#### Show one (any authenticated user)
+
+Returns a single book in the same JSON shape as **read-for-edit** (one object with **`id`**, **`title`**, **`author`**, **`genre`**, **`isbn`**, **`total_copies`**, **`created_at`**, **`updated_at`**).
+
+```http
+GET /api/books/:id
+Authorization: Bearer <token>
+```
+
+**Responses**
+
+- **200 OK** — book JSON object.
+- **401** if not signed in.
+- **404** if no book with that id.
+
 #### Create (librarian only)
 
 ```http
@@ -267,8 +291,6 @@ Content-Type: application/json
 **Responses:** **201** + book JSON; **403**; **422** `{ "errors": ["…"] }`.
 
 #### Read payload for editing (librarian only)
-
-There is no **`GET /api/books/:id`** show route; librarians use **edit** to load one book by id (members can use **index** or **search**).
 
 ```http
 GET /api/books/:id/edit
