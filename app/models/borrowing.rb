@@ -15,6 +15,7 @@ class Borrowing < ApplicationRecord
 
   scope :overdue, -> { where(returned_at: nil).where("due_date < ?", Time.zone.now) }
   scope :active, -> { where(returned_at: nil) }
+  scope :returned, -> { where.not(returned_at: nil) }
   scope :due_today, -> { active.where(due_date: Time.zone.today.all_day) }
 
   # Number of calendar days from the borrow date (date of borrowed_at in app zone) until the due

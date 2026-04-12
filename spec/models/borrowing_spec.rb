@@ -54,6 +54,19 @@ RSpec.describe Borrowing, type: :model do
     expect(ids).not_to include(returned.id)
   end
 
+  it "returned scope includes only loans with returned_at set" do
+    active = Borrowing.create!(member: member, book: book, returned_at: nil)
+    ret = Borrowing.create!(
+      member: Member.create!,
+      book: Book.create!(title: "T4", author: "A", genre: "G", isbn: "978-4", total_copies: 1),
+      returned_at: Time.current
+    )
+
+    ids = Borrowing.returned.pluck(:id)
+    expect(ids).to include(ret.id)
+    expect(ids).not_to include(active.id)
+  end
+
   it "overdue scope finds active loans past due" do
     overdue = Borrowing.create!(
       member: member,

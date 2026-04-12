@@ -44,16 +44,48 @@ RSpec.describe "API books (index, librarian CRUD, authenticated search)", type: 
 
     expect(response).to have_http_status(:ok)
     body = JSON.parse(response.body)
-    ids = body.map { |row| row["id"] }
+    books = body["books"]
+    meta = body["meta"]
+    ids = books.map { |row| row["id"] }
     expect(ids).to include(@book.id)
-    expect(body.first).to include("id", "title", "author", "genre", "isbn", "total_copies")
+    expect(books.first).to include("id", "title", "author", "genre", "isbn", "total_copies")
+    expect(meta["page"]).to eq(1)
+    expect(meta["per_page"]).to eq(25)
+    expect(meta["total_count"]).to eq(1)
+    expect(meta["total_pages"]).to eq(1)
   end
 
   it "allows librarian to list all books" do
     get api_books_path, headers: bearer_headers_for(@librarian_user)
 
     expect(response).to have_http_status(:ok)
-    expect(JSON.parse(response.body).map { |row| row["id"] }).to include(@book.id)
+    books = JSON.parse(response.body)["books"]
+    expect(books.map { |row| row["id"] }).to include(@book.id)
+  end
+
+  it "paginates book index with page and per_page" do
+    2.times do |i|
+      Book.create!(
+        title: "Page Book #{i}",
+        author: "A",
+        genre: "G",
+        isbn: "978-page-#{i}",
+        total_copies: 1
+      )
+    end
+
+    get api_books_path(page: 1, per_page: 2), headers: bearer_headers_for(@member_user)
+
+    body = JSON.parse(response.body)
+    expect(body["books"].size).to eq(2)
+    expect(body["meta"]["total_count"]).to eq(3)
+    expect(body["meta"]["total_pages"]).to eq(2)
+
+    get api_books_path(page: 2, per_page: 2), headers: bearer_headers_for(@member_user)
+
+    body = JSON.parse(response.body)
+    expect(body["books"].size).to eq(1)
+    expect(body["meta"]["page"]).to eq(2)
   end
 
   it "returns unauthorized for unauthenticated index" do
@@ -197,7 +229,8 @@ RSpec.describe "API books (index, librarian CRUD, authenticated search)", type: 
     get search_api_books_path(q: "structure and"), headers: bearer_headers_for(@member_user)
 
     expect(response).to have_http_status(:ok)
-    ids = JSON.parse(response.body).map { |row| row["id"] }
+    books = JSON.parse(response.body)["books"]
+    ids = books.map { |row| row["id"] }
     expect(ids).to include(@book.id)
   end
 
@@ -205,7 +238,8 @@ RSpec.describe "API books (index, librarian CRUD, authenticated search)", type: 
     get search_api_books_path(q: "ABELSON"), headers: bearer_headers_for(@librarian_user)
 
     expect(response).to have_http_status(:ok)
-    ids = JSON.parse(response.body).map { |row| row["id"] }
+    books = JSON.parse(response.body)["books"]
+    ids = books.map { |row| row["id"] }
     expect(ids).to include(@book.id)
   end
 
@@ -214,8 +248,9 @@ RSpec.describe "API books (index, librarian CRUD, authenticated search)", type: 
 
     expect(response).to have_http_status(:ok)
     body = JSON.parse(response.body)
-    expect(body.size).to be >= 1
-    expect(body.any? { |row| row["genre"] == "Computer Science" }).to be true
+    books = body["books"]
+    expect(books.size).to be >= 1
+    expect(books.any? { |row| row["genre"] == "Computer Science" }).to be true
   end
 
   it "returns unauthorized for unauthenticated search" do

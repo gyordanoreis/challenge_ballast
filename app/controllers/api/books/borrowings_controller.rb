@@ -3,6 +3,7 @@
 module Api
   module Books
     class BorrowingsController < BaseController
+      include Api::Pagination
       include Pundit::Authorization
 
       after_action :verify_authorized
@@ -34,7 +35,7 @@ module Api
             status: :bad_request
         end
 
-        @borrowings = outcome.borrowings
+        @borrowings, @pagination = paginate(outcome.borrowings)
         render :index, formats: :json
       end
 

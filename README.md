@@ -44,8 +44,8 @@ Sign-in: `POST /api/session`. Sign-out: `DELETE /api/session` with the Bearer to
 
 | Area | Rule |
 |------|------|
-| **Books** | Librarians: create, read-for-edit (`GET /api/books/:id/edit`), update, destroy. **Any signed-in user**: **list** (`GET /api/books`), **show** (`GET /api/books/:id`), and **search** (`GET /api/books/search?q=…`). |
-| **Borrowings** | **Members** create loans (`POST /api/borrowings`). **Librarians** mark returns (`PATCH /api/borrowings/:id/mark_returned`). **Any signed-in user** may **list borrowings for a book** (`GET /api/books/:book_id/borrowings`); librarians see all loans for that book, members only their own. Optional **`scope`** (`active`, `overdue`, `due_today`) filters the list; implemented by **`BookBorrowingsIndexService`**. |
+| **Books** | Librarians: create, read-for-edit (`GET /api/books/:id/edit`), update, destroy. **Any signed-in user**: **list** (`GET /api/books`) and **search** (`GET /api/books/search?q=…`) return **`{ "books": [...], "meta": { page, per_page, total_count, total_pages } }`** with optional **`page`** / **`per_page`** query params; **show** (`GET /api/books/:id`). |
+| **Borrowings** | **Members** create loans (`POST /api/borrowings`). **Librarians** mark returns (`PATCH /api/borrowings/:id/mark_returned`). **Any signed-in user** may **list borrowings for a book** (`GET /api/books/:book_id/borrowings`) with the same **`meta`** pagination pattern; librarians see all loans for that book, members only their own. Optional **`scope`** (`active`, `overdue`, `due_today`) filters the list; implemented by **`BookBorrowingsIndexService`**. |
 | **Librarian invites** | Only **librarians** may `POST /api/librarian_invites`. |
 
 Forbidden actions return **403** with JSON `{ "error": "Forbidden" }` where applicable; missing/invalid session returns **401**.
@@ -87,7 +87,7 @@ Forbidden actions return **403** with JSON `{ "error": "Forbidden" }` where appl
 
 | Audience | Route | Purpose |
 |----------|-------|---------|
-| **Librarian** | `GET /api/dashboard/librarian` | Totals: books in catalog, count of **active** borrowings, loans **due today**, and **members with overdue** active loans. |
+| **Librarian** | `GET /api/dashboard/librarian` | Totals: **`total_unique_books`** (distinct titles / `Book` count), **`total_books`** (sum of **`total_copies`**), count of **active** borrowings, loans **due today**, and **members with overdue** active loans. |
 | **Member** | `GET /api/dashboard/member` | Active loans with **due dates**, **`is_overdue`**, and a dedicated **`overdue_borrowings`** array. |
 
 “Due today” and “overdue” use server time and the `Borrowing` scopes (`due_today`, `overdue`, `active`).
@@ -99,7 +99,7 @@ Forbidden actions return **403** with JSON `{ "error": "Forbidden" }` where appl
 | Decision | Detail |
 |----------|--------|
 | **Implementation** | PostgreSQL **`ILIKE`** on title, author, and genre; blank query returns no rows. Uses sanitized method for security reasons. |
-| **Response shape** | Search uses **`pluck`** into a fixed column list, then builds an array of JSON objects. |
+| **Response shape** | Search reuses the book **index** Jbuilder: **`books`** + **`meta`** pagination (same as **`GET /api/books`**). |
 
 ---
 

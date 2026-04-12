@@ -246,16 +246,18 @@ Content-Type: application/json
 
 #### List all (any authenticated user)
 
-Returns every book in **id** order. Each element uses the **book list** JSON shape (same keys as **Search** below — no **`available_copies`**).
+Returns books in **id** order, paginated. Each element uses the **book list** JSON shape (same keys as **Search** below — no **`available_copies`**).
+
+Optional query **`page`** (default **1**, minimum **1**) and **`per_page`** (default **25**, maximum **100**).
 
 ```http
-GET /api/books
+GET /api/books?page=1&per_page=25
 Authorization: Bearer <token>
 ```
 
 **Responses**
 
-- **200 OK** — JSON array of objects (see **Search** below for the exact field list).
+- **200 OK** — JSON object with **`books`** (array of **book list** objects) and **`meta`** (`page`, `per_page`, `total_count`, `total_pages`). See **Search** for the per-book field list.
 - **401** if not signed in.
 
 #### Show one (any authenticated user)
@@ -363,33 +365,41 @@ Authorization: Bearer <librarian-token>
 
 #### Search (any authenticated user)
 
-Case-insensitive match on **title**, **author**, or **genre** (PostgreSQL `ILIKE`). Each hit uses the **book list** shape (no **`available_copies`**).
+Case-insensitive match on **title**, **author**, or **genre** (PostgreSQL `ILIKE`). Same response envelope as **List all**: a **`books`** array plus **`meta`**. Each hit uses the **book list** shape (no **`available_copies`**). Supports **`page`** and **`per_page`** like list.
 
 ```http
-GET /api/books/search?q=science
+GET /api/books/search?q=science&page=1&per_page=25
 Authorization: Bearer <token>
 ```
 
 **Responses**
 
-- **200 OK** — JSON **array** of **book list** objects:
+- **200 OK** — JSON object:
 
 ```json
-[
-  {
-    "id": 1,
-    "title": "…",
-    "author": "…",
-    "genre": "…",
-    "isbn": "…",
-    "total_copies": 2,
-    "created_at": "2026-04-11T12:00:00.000Z",
-    "updated_at": "2026-04-11T12:00:00.000Z"
+{
+  "books": [
+    {
+      "id": 1,
+      "title": "…",
+      "author": "…",
+      "genre": "…",
+      "isbn": "…",
+      "total_copies": 2,
+      "created_at": "2026-04-11T12:00:00.000Z",
+      "updated_at": "2026-04-11T12:00:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "per_page": 25,
+    "total_count": 1,
+    "total_pages": 1
   }
-]
+}
 ```
 
-- **200 OK** — **`q`** missing, empty, or only whitespace: `[]`.
+- **200 OK** — **`q`** missing, empty, or only whitespace: **`"books": []`** with matching **`meta`** (`total_count` **0**).
 - **401** if not signed in.
 
 ---
@@ -398,12 +408,14 @@ Authorization: Bearer <token>
 
 #### List borrowings for a book (any authenticated user)
 
-Returns a JSON **array** of loans for the given **`book_id`**. **Librarians** see every borrowing for that book; **members** see only borrowings where they are the borrower. Each object includes **`member_email`**, **`borrowed_at`**, and **`due_date`** (plus **`id`** and **`book_id`**).
+Returns loans for the given **`book_id`**, paginated, as **`borrowings`** plus **`meta`**. **Librarians** see every borrowing for that book; **members** see only borrowings where they are the borrower. Each row includes **`member_email`**, **`borrowed_at`**, and **`due_date`** (plus **`id`** and **`book_id`**).
 
 Optional query **`scope`** (exactly one of): **`active`**, **`overdue`**, or **`due_today`**, matching the `Borrowing` model scopes (`active` = not returned; **`overdue`** = active and past **`due_date`**; **`due_today`** = active with **`due_date`** on the server’s current calendar day in the app time zone). Omit **`scope`** to return all borrowings allowed for your role (no extra filter).
 
+Optional **`page`** (default **1**) and **`per_page`** (default **25**, max **100**), same semantics as book list.
+
 ```http
-GET /api/books/1/borrowings
+GET /api/books/1/borrowings?page=1&per_page=25
 Authorization: Bearer <token>
 
 GET /api/books/1/borrowings?scope=overdue
@@ -412,18 +424,26 @@ Authorization: Bearer <token>
 
 **Responses**
 
-- **200 OK** — JSON array, e.g.:
+- **200 OK** — JSON object, e.g.:
 
 ```json
-[
-  {
-    "id": 10,
-    "book_id": 1,
-    "member_email": "reader@example.com",
-    "borrowed_at": "2026-04-11T12:00:00.000Z",
-    "due_date": "2026-04-25T12:00:00.000Z"
+{
+  "borrowings": [
+    {
+      "id": 10,
+      "book_id": 1,
+      "member_email": "reader@example.com",
+      "borrowed_at": "2026-04-11T12:00:00.000Z",
+      "due_date": "2026-04-25T12:00:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "per_page": 25,
+    "total_count": 1,
+    "total_pages": 1
   }
-]
+}
 ```
 
 - **401** if not signed in.
@@ -494,11 +514,12 @@ GET /api/dashboard/librarian
 Authorization: Bearer <librarian-token>
 ```
 
-**200 OK** — example shape:
+**200 OK** — example shape. **`total_unique_books`** is the number of catalog rows (`Book` count). **`total_books`** is the sum of **`total_copies`** across all books (physical copies in the catalog).
 
 ```json
 {
-  "total_books": 120,
+  "total_unique_books": 120,
+  "total_books": 450,
   "total_borrowed_books": 15,
   "books_due_today": [
     {
@@ -578,8 +599,8 @@ curl -sS -X POST http://localhost:3000/api/session \
   -H "Content-Type: application/json" \
   -d '{"user":{"email":"member@example.com","password":"my-secret"}}'
 
-# Search (use token from previous response)
-curl -sS "http://localhost:3000/api/books/search?q=fiction" \
+# Search (use token from previous response; body has "books" and "meta")
+curl -sS "http://localhost:3000/api/books/search?q=fiction&page=1&per_page=25" \
   -H "Authorization: Bearer YOUR_TOKEN_HERE" \
   -H "Accept: application/json"
 ```

@@ -78,8 +78,12 @@ RSpec.describe "API book borrowings index (librarian vs member, scoped)", type: 
     get api_book_borrowings_path(@book), headers: bearer_headers_for(@librarian_user)
 
     expect(response).to have_http_status(:ok)
-    rows = JSON.parse(response.body)
+    body = JSON.parse(response.body)
+    rows = body["borrowings"]
+    meta = body["meta"]
     expect(rows.size).to eq(2)
+    expect(meta["total_count"]).to eq(2)
+    expect(meta["total_pages"]).to eq(1)
     emails = rows.map { |r| r["member_email"] }.sort
     expect(emails).to eq([ "mem1-book-bor@example.com", "mem2-book-bor@example.com" ].sort)
     rows.each do |row|
@@ -94,7 +98,7 @@ RSpec.describe "API book borrowings index (librarian vs member, scoped)", type: 
     get api_book_borrowings_path(@book), headers: bearer_headers_for(@member_one_user)
 
     expect(response).to have_http_status(:ok)
-    rows = JSON.parse(response.body)
+    rows = JSON.parse(response.body)["borrowings"]
     expect(rows.size).to eq(1)
     expect(rows.first["id"]).to eq(@borrowing_one.id)
     expect(rows.first["member_email"]).to eq("mem1-book-bor@example.com")
@@ -127,7 +131,7 @@ RSpec.describe "API book borrowings index (librarian vs member, scoped)", type: 
       get api_book_borrowings_path(od_book, scope: "overdue"), headers: bearer_headers_for(@librarian_user)
 
       expect(response).to have_http_status(:ok)
-      ids = JSON.parse(response.body).map { |r| r["id"] }
+      ids = JSON.parse(response.body)["borrowings"].map { |r| r["id"] }
       expect(ids).to eq([ overdue.id ])
     end
   end
@@ -145,7 +149,7 @@ RSpec.describe "API book borrowings index (librarian vs member, scoped)", type: 
     get api_book_borrowings_path(@book, scope: "active"), headers: bearer_headers_for(@librarian_user)
 
     expect(response).to have_http_status(:ok)
-    ids = JSON.parse(response.body).map { |r| r["id"] }.sort
+    ids = JSON.parse(response.body)["borrowings"].map { |r| r["id"] }.sort
     expect(ids).to eq([ @borrowing_one.id, @borrowing_two.id ].sort)
   end
 
@@ -169,8 +173,38 @@ RSpec.describe "API book borrowings index (librarian vs member, scoped)", type: 
       get api_book_borrowings_path(dt_book, scope: "due_today"), headers: bearer_headers_for(@librarian_user)
 
       expect(response).to have_http_status(:ok)
-      rows = JSON.parse(response.body)
+      rows = JSON.parse(response.body)["borrowings"]
       expect(rows.map { |r| r["id"] }).to eq([ due_row.id ])
     end
+  end
+
+  it "paginates borrowings index" do
+    m3 = Member.create!
+    User.create!(
+      email: "mem3-book-bor@example.com",
+      password: @password,
+      password_confirmation: @password,
+      profile: m3
+    )
+    Borrowing.create!(
+      member: m3,
+      book: @book,
+      borrowed_at: Time.zone.parse("2026-05-03 10:00"),
+      due_date: Time.zone.parse("2026-05-17 10:00"),
+      returned_at: nil
+    )
+
+    get api_book_borrowings_path(@book, page: 1, per_page: 2), headers: bearer_headers_for(@librarian_user)
+
+    body = JSON.parse(response.body)
+    expect(body["borrowings"].size).to eq(2)
+    expect(body["meta"]["total_count"]).to eq(3)
+    expect(body["meta"]["total_pages"]).to eq(2)
+
+    get api_book_borrowings_path(@book, page: 2, per_page: 2), headers: bearer_headers_for(@librarian_user)
+
+    body = JSON.parse(response.body)
+    expect(body["borrowings"].size).to eq(1)
+    expect(body["meta"]["page"]).to eq(2)
   end
 end

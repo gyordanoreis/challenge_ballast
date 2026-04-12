@@ -53,7 +53,8 @@ RSpec.describe "API librarian and member dashboards", type: :request do
 
     expect(response).to have_http_status(:ok)
     body = JSON.parse(response.body)
-    expect(body["total_books"]).to eq(2)
+    expect(body["total_unique_books"]).to eq(2)
+    expect(body["total_books"]).to eq(6)
     expect(body["total_borrowed_books"]).to eq(2)
     expect(body["books_due_today"].size).to eq(1)
     expect(body["books_due_today"].first["book_title"]).to eq("Dash Book")

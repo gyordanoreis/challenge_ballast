@@ -2,6 +2,7 @@
 
 module Api
   class BooksController < BaseController
+    include Api::Pagination
     include Pundit::Authorization
 
     after_action :verify_authorized
@@ -13,7 +14,7 @@ module Api
 
     def index
       authorize Book, :index?
-      @books = Book.order(:id)
+      @books, @pagination = paginate(Book.order(:id))
       render :index, formats: :json
     end
 
@@ -62,7 +63,7 @@ module Api
 
     def search
       authorize Book, :search?
-      @books = Book.search(search_query_param)
+      @books, @pagination = paginate(Book.search(search_query_param).order(:id))
       render :index, formats: :json
     end
 

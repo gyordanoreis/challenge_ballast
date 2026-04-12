@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-json.total_books Book.count
+json.total_unique_books Book.count
+json.total_books Book.sum(:total_copies)
 json.total_borrowed_books Borrowing.active.count
 json.books_due_today @books_due_today do |b|
   json.borrowing_id b.id
