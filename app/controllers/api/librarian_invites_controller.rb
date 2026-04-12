@@ -13,43 +13,33 @@ module Api
 
     def create
       inviter = Current.user.profile
-      unless inviter.is_a?(Librarian)
-        skip_authorization
-        return head :forbidden
+      authorize(inviter, :create?, policy_class: LibrarianInvitePolicy)
+      outcome = LibrarianInviteService.call(inviter: inviter, raw_email: invite_params[:email])
+
+      unless outcome.success?
+        return render_invite_failure(outcome)
       end
 
-      authorize(Librarian.new(invited_by: inviter), :create?, policy_class: LibrarianInvitePolicy)
-
-      email = User.normalize_value_for(:email, invite_params[:email].to_s)
-      if email.blank? || User.exists?(email: email)
-        return render partial: "api/shared/single_error",
-          locals: { message: "Invalid or email already taken." },
-          formats: :json,
-          status: :unprocessable_entity
-      end
-
-      random_password = SecureRandom.hex(24)
-      ActiveRecord::Base.transaction do
-        @librarian = Librarian.create!(invited_by: inviter)
-        @user = User.create!(
-          email: email,
-          password: random_password,
-          password_confirmation: random_password,
-          profile: @librarian
-        )
-      end
-
-      PasswordsMailer.reset(@user).deliver_now
-
+      @librarian = outcome.librarian
+      @user = outcome.user
       render :create, formats: :json, status: :created
-    rescue ActiveRecord::RecordInvalid => e
-      @validation_errors = e.record.errors.full_messages
-      render partial: "api/shared/validation_errors", formats: :json, status: :unprocessable_entity
     end
 
     private
       def invite_params
         params.require(:librarian_invite).permit(:email)
+      end
+
+      def render_invite_failure(outcome)
+        if outcome.single_error_message.present?
+          render partial: "api/shared/single_error",
+            locals: { message: outcome.single_error_message },
+            formats: :json,
+            status: :unprocessable_entity
+        else
+          @validation_errors = outcome.validation_errors
+          render partial: "api/shared/validation_errors", formats: :json, status: :unprocessable_entity
+        end
       end
 
       def user_not_authorized

@@ -9,17 +9,16 @@ module Api
 
     def create
       attrs = session_create_params
-      email = normalize_email(attrs[:email])
-      user = email.present? && User.authenticate_by(email: email, password: attrs[:password])
+      outcome = SessionCreateService.call(raw_email: attrs[:email], password: attrs[:password])
 
-      if user
-        session = start_new_session_for(user)
+      if outcome.success?
+        session = start_new_session_for(outcome.user)
         @session_token = SessionToken.encode(session.id)
-        @user = user
+        @user = outcome.user
         render :create, formats: :json, status: :created
       else
         render partial: "api/shared/single_error",
-          locals: { message: "Invalid email or password." },
+          locals: { message: outcome.single_error_message },
           formats: :json,
           status: :unauthorized
       end
@@ -33,12 +32,6 @@ module Api
     private
       def session_create_params
         params.require(:user).permit(:email, :password)
-      end
-
-      def normalize_email(raw)
-        return if raw.blank?
-
-        User.normalize_value_for(:email, raw)
       end
   end
 end

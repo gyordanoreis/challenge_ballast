@@ -13,11 +13,6 @@ module Api
 
     def create
       member = Current.user.profile
-      unless member.is_a?(Member)
-        skip_authorization
-        return head :forbidden
-      end
-
       book = Book.find_by(id: borrowing_params[:book_id])
       unless book
         skip_authorization

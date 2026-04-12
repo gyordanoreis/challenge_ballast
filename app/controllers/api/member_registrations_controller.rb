@@ -5,37 +5,37 @@ module Api
     allow_unauthenticated_access only: :create
 
     def create
-      email = User.normalize_value_for(:email, registration_params[:email].to_s)
-      if email.blank? || User.exists?(email: email)
-        return render partial: "api/shared/single_error",
-          locals: { message: "An account with this email already exists." },
-          formats: :json,
-          status: :unprocessable_entity
+      outcome = MemberRegistrationService.call(
+        raw_email: registration_params[:email],
+        password: registration_params[:password],
+        password_confirmation: registration_params[:password_confirmation]
+      )
+
+      unless outcome.success?
+        return render_registration_failure(outcome)
       end
 
-      user = nil
-      ActiveRecord::Base.transaction do
-        member = Member.create!
-        user = User.create!(
-          email: email,
-          password: registration_params[:password],
-          password_confirmation: registration_params[:password_confirmation],
-          profile: member
-        )
-      end
-
-      session = start_new_session_for(user)
+      session = start_new_session_for(outcome.user)
       @session_token = SessionToken.encode(session.id)
-      @user = user
+      @user = outcome.user
       render :create, formats: :json, status: :created
-    rescue ActiveRecord::RecordInvalid => e
-      @validation_errors = e.record.errors.full_messages
-      render partial: "api/shared/validation_errors", formats: :json, status: :unprocessable_entity
     end
 
     private
       def registration_params
         params.require(:user).permit(:email, :password, :password_confirmation)
+      end
+
+      def render_registration_failure(outcome)
+        if outcome.single_error_message.present?
+          render partial: "api/shared/single_error",
+            locals: { message: outcome.single_error_message },
+            formats: :json,
+            status: :unprocessable_entity
+        else
+          @validation_errors = outcome.validation_errors
+          render partial: "api/shared/validation_errors", formats: :json, status: :unprocessable_entity
+        end
       end
   end
 end
