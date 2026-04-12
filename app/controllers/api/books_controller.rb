@@ -20,7 +20,9 @@ module Api
     def show
       @book = Book.find(params[:id])
       authorize @book
-      render partial: "api/books/book", locals: { book: @book }, formats: :json
+      render partial: "api/books/book",
+        locals: { book: @book, include_available_copies: true },
+        formats: :json
     end
 
     def create

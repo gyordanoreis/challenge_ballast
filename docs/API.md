@@ -17,7 +17,7 @@ Accept: application/json
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| **`BORROWING_LOAN_PERIOD_DAYS`** | `14` | Days after **`borrowed_at`** until **`due_date`** for new loans. Must be a **positive integer**; otherwise the app uses **14**. |
+| **`BORROWING_LOAN_PERIOD_DAYS`** | `14` | **Calendar** days from the **date** of **`borrowed_at`** (app zone) to the due **date**; **`due_date`** is set to **end of that due day** (not N×24h from checkout time). Must be a **positive integer**; otherwise the app uses **14**. |
 
 ### Local frontend (development only)
 
@@ -246,7 +246,7 @@ Content-Type: application/json
 
 #### List all (any authenticated user)
 
-Returns every book in **id** order, using the same JSON shape as **search** (array of objects).
+Returns every book in **id** order. Each element uses the **book list** JSON shape (same keys as **Search** below — no **`available_copies`**).
 
 ```http
 GET /api/books
@@ -255,12 +255,12 @@ Authorization: Bearer <token>
 
 **Responses**
 
-- **200 OK** — JSON array (see **Search** below for field names).
+- **200 OK** — JSON array of objects (see **Search** below for the exact field list).
 - **401** if not signed in.
 
 #### Show one (any authenticated user)
 
-Returns a single book in the same JSON shape as **read-for-edit** (one object with **`id`**, **`title`**, **`author`**, **`genre`**, **`isbn`**, **`total_copies`**, **`created_at`**, **`updated_at`**).
+Returns a single book. Includes **`available_copies`**: **`total_copies`** minus the number of **active** borrowings (`returned_at` is null), never below zero. **List**, **search**, **create**, **update**, and **read-for-edit** responses use the **book list** shape and omit **`available_copies`**.
 
 ```http
 GET /api/books/:id
@@ -269,7 +269,22 @@ Authorization: Bearer <token>
 
 **Responses**
 
-- **200 OK** — book JSON object.
+- **200 OK** — JSON object, for example:
+
+```json
+{
+  "id": 1,
+  "title": "Structure and Interpretation",
+  "author": "Abelson et al.",
+  "genre": "Computer Science",
+  "isbn": "978-0262010771",
+  "total_copies": 2,
+  "created_at": "2026-04-11T12:00:00.000Z",
+  "updated_at": "2026-04-11T12:00:00.000Z",
+  "available_copies": 2
+}
+```
+
 - **401** if not signed in.
 - **404** if no book with that id.
 
@@ -291,7 +306,7 @@ Content-Type: application/json
 }
 ```
 
-**Responses:** **201** + book JSON; **403**; **422** `{ "errors": ["…"] }`.
+**Responses:** **201 Created** — body matches **book list** shape (no **`available_copies`**); **403**; **422** `{ "errors": ["…"] }`.
 
 #### Read payload for editing (librarian only)
 
@@ -300,7 +315,25 @@ GET /api/books/:id/edit
 Authorization: Bearer <librarian-token>
 ```
 
-**Responses:** **200** + book JSON; **403**; **404** if id missing.
+**Responses**
+
+- **200 OK** — **book list** shape (no **`available_copies`**), for example:
+
+```json
+{
+  "id": 1,
+  "title": "Structure and Interpretation",
+  "author": "Abelson et al.",
+  "genre": "Computer Science",
+  "isbn": "978-0262010771",
+  "total_copies": 2,
+  "created_at": "2026-04-11T12:00:00.000Z",
+  "updated_at": "2026-04-11T12:00:00.000Z"
+}
+```
+
+- **403** — not a librarian.
+- **404** if id missing.
 
 #### Update (librarian only)
 
@@ -317,7 +350,7 @@ Content-Type: application/json
 }
 ```
 
-**Responses:** **200** + book JSON; **403**; **422** `{ "errors": ["…"] }`.
+**Responses:** **200 OK** — body matches **book list** shape (no **`available_copies`**); **403**; **422** `{ "errors": ["…"] }`.
 
 #### Delete (librarian only)
 
@@ -330,7 +363,7 @@ Authorization: Bearer <librarian-token>
 
 #### Search (any authenticated user)
 
-Case-insensitive match on **title**, **author**, or **genre** (PostgreSQL `ILIKE`).
+Case-insensitive match on **title**, **author**, or **genre** (PostgreSQL `ILIKE`). Each hit uses the **book list** shape (no **`available_copies`**).
 
 ```http
 GET /api/books/search?q=science
@@ -339,7 +372,7 @@ Authorization: Bearer <token>
 
 **Responses**
 
-- **200 OK** — JSON **array** of objects:
+- **200 OK** — JSON **array** of **book list** objects:
 
 ```json
 [
@@ -350,12 +383,13 @@ Authorization: Bearer <token>
     "genre": "…",
     "isbn": "…",
     "total_copies": 2,
-    "created_at": "…",
-    "updated_at": "…"
+    "created_at": "2026-04-11T12:00:00.000Z",
+    "updated_at": "2026-04-11T12:00:00.000Z"
   }
 ]
 ```
 
+- **200 OK** — **`q`** missing, empty, or only whitespace: `[]`.
 - **401** if not signed in.
 
 ---
@@ -398,7 +432,7 @@ Authorization: Bearer <token>
 
 #### Create loan (member only)
 
-Checks out a copy for the **current member**. **`due_date`** defaults to **`BORROWING_LOAN_PERIOD_DAYS`** calendar days after **`borrowed_at`** (usually “now” at creation; default **14** days).
+Checks out a copy for the **current member**. **`due_date`** defaults to **end of the calendar day** that is **`BORROWING_LOAN_PERIOD_DAYS`** (default **14**) **calendar days after** the **date** of **`borrowed_at`** in the server time zone (checkout time of day does not shift the due instant).
 
 ```http
 POST /api/borrowings
@@ -423,7 +457,7 @@ Content-Type: application/json
   "member_id": 2,
   "librarian_id": null,
   "borrowed_at": "2026-04-11T12:00:00.000Z",
-  "due_date": "2026-04-25T12:00:00.000Z",
+  "due_date": "2026-04-25T23:59:59.999Z",
   "returned_at": null,
   "created_at": "…",
   "updated_at": "…"
@@ -530,7 +564,7 @@ Authorization: Bearer <member-token>
 - **Active loan:** `returned_at` is null.
 - **One active loan per member per book** (enforced in the database).
 - **Availability:** a new loan is allowed only if active loans for that book are **strictly less than** **`total_copies`**.
-- **Default loan length:** **`BORROWING_LOAN_PERIOD_DAYS`** days (default **14**) from **`borrowed_at`** to **`due_date`**, unless you set dates explicitly when creating the record outside the normal API path.
+- **Default loan length:** **`BORROWING_LOAN_PERIOD_DAYS`** **calendar** days (default **14**) from the borrow **date** to the due **date**, with **`due_date`** at **end of that due day**; unless you set dates explicitly when creating the record outside the normal API path.
 
 ---
 

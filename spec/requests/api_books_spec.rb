@@ -69,13 +69,30 @@ RSpec.describe "API books (index, librarian CRUD, authenticated search)", type: 
     body = JSON.parse(response.body)
     expect(body["id"]).to eq(@book.id)
     expect(body["title"]).to eq("Structure and Interpretation")
+    expect(body["available_copies"]).to eq(2)
   end
 
   it "allows librarian to show a book" do
     get api_book_path(@book), headers: bearer_headers_for(@librarian_user)
 
     expect(response).to have_http_status(:ok)
-    expect(JSON.parse(response.body)["isbn"]).to eq("978-0262010771")
+    body = JSON.parse(response.body)
+    expect(body["isbn"]).to eq("978-0262010771")
+    expect(body["available_copies"]).to eq(2)
+  end
+
+  it "includes available_copies net of active borrowings on show" do
+    Borrowing.create!(
+      member: @member_profile,
+      book: @book,
+      borrowed_at: Time.current,
+      due_date: Borrowing.loan_period_days.days.from_now,
+      returned_at: nil
+    )
+
+    get api_book_path(@book), headers: bearer_headers_for(@librarian_user)
+
+    expect(JSON.parse(response.body)["available_copies"]).to eq(1)
   end
 
   it "returns unauthorized for unauthenticated show" do
@@ -112,6 +129,7 @@ RSpec.describe "API books (index, librarian CRUD, authenticated search)", type: 
     body = JSON.parse(response.body)
     expect(body["id"]).to eq(@book.id)
     expect(body["title"]).to eq("Structure and Interpretation")
+    expect(body).not_to have_key("available_copies")
   end
 
   it "forbids member from updating a book" do

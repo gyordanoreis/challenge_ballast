@@ -13,11 +13,12 @@ class Borrowing < ApplicationRecord
   validate :book_must_have_available_copy, on: :create
   validate :member_must_not_have_active_loan_for_book, on: :create
 
-  scope :overdue, -> { where(returned_at: nil).where("due_date < ?", Time.current) }
+  scope :overdue, -> { where(returned_at: nil).where("due_date < ?", Time.zone.now) }
   scope :active, -> { where(returned_at: nil) }
   scope :due_today, -> { active.where(due_date: Time.zone.today.all_day) }
 
-  # Number of days after borrowed_at until due_date for new loans.
+  # Number of calendar days from the borrow date (date of borrowed_at in app zone) until the due
+  # calendar day; due_date is always that day at end-of-day (23:59:59.xxx), not N×24h from borrow time.
   # Set BORROWING_LOAN_PERIOD_DAYS (positive integer). Invalid or missing values default to 14.
   def self.loan_period_days
     days = Integer(ENV.fetch("BORROWING_LOAN_PERIOD_DAYS", "14"), exception: false)
@@ -31,7 +32,11 @@ class Borrowing < ApplicationRecord
   private
     def set_borrow_and_due_dates
       self.borrowed_at ||= Time.current
-      self.due_date ||= Borrowing.loan_period_days.days.after(borrowed_at)
+      return if due_date.present?
+
+      borrow_day = borrowed_at.in_time_zone.to_date
+      due_day = borrow_day + Borrowing.loan_period_days
+      self.due_date = due_day.in_time_zone.end_of_day
     end
 
     def book_must_have_available_copy

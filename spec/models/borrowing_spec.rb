@@ -14,12 +14,13 @@ RSpec.describe Borrowing, type: :model do
     )
   end
 
-  it "sets borrowed_at and due_date loan_period_days later on create" do
+  it "sets borrowed_at and due_date to end of day loan_period_days calendar days after borrow date" do
     t = Time.zone.parse("2026-03-01 10:00:00")
     travel_to t do
       b = Borrowing.create!(member: member, book: book)
       expect(b.borrowed_at).to eq(t)
-      expect(b.due_date).to eq(t + Borrowing.loan_period_days.days)
+      due_day = t.to_date + Borrowing.loan_period_days
+      expect(b.due_date).to be_within(0.001.seconds).of(due_day.in_time_zone.end_of_day)
     end
   end
 
@@ -29,7 +30,8 @@ RSpec.describe Borrowing, type: :model do
     t = Time.zone.parse("2026-03-01 10:00:00")
     travel_to t do
       b = Borrowing.create!(member: member, book: book)
-      expect(b.due_date).to eq(t + 10.days)
+      due_day = t.to_date + 10
+      expect(b.due_date).to be_within(0.001.seconds).of(due_day.in_time_zone.end_of_day)
     end
   ensure
     if old.nil?

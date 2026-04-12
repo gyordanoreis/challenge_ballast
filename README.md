@@ -56,7 +56,7 @@ Forbidden actions return **403** with JSON `{ "error": "Forbidden" }` where appl
 
 | Decision | Detail |
 |----------|--------|
-| **Loan length** | **`BORROWING_LOAN_PERIOD_DAYS`** (default **14**): number of days from `borrowed_at` to `due_date` for new loans (`Borrowing.loan_period_days` / model callback). Invalid or non-positive values fall back to **14**. Used ENV in case someone wanted to change it later. |
+| **Loan length** | **`BORROWING_LOAN_PERIOD_DAYS`** (default **14**): **calendar** days from the **date** of `borrowed_at` (in the app time zone) to the due **date**. **`due_date`** is always stored as **end of that due day** (`23:59:59.999…` in the zone via `end_of_day`), not “exactly N×24 hours after checkout,” so loans are not sensitive to the time of day the book was borrowed. Invalid or non-positive `BORROWING_LOAN_PERIOD_DAYS` falls back to **14**. |
 | **Availability** | A member may borrow only if active loans for that book are **strictly less than** `Book#total_copies`. |
 | **One active loan per member per book** | Enforced with a **partial unique index** on `(member_id, book_id)` where `returned_at` IS NULL. |
 | **Return processing** | **`returned_at`** is set when a librarian marks the loan returned; **`librarian_id`** records which librarian processed the return. Already-returned loans are not updated again (**404** on mark-returned). |

@@ -5,6 +5,10 @@ class Book < ApplicationRecord
 
   validates :title, :author, :genre, :isbn, :total_copies, presence: true
 
+  def available_copies
+    [ total_copies - borrowings.active.count, 0 ].max
+  end
+
   # Case-insensitive match on title, author, or genre (PostgreSQL ILIKE).
   def self.search(term)
     cleaned = term.to_s.strip

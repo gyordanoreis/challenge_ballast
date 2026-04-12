@@ -54,6 +54,32 @@ RSpec.describe Book, type: :model do
     expect(book).to be_valid
   end
 
+  describe "#available_copies" do
+    it "returns total_copies minus active borrowings, floored at zero" do
+      book = Book.create!(attrs.merge(total_copies: 3))
+      member = Member.create!
+      Borrowing.create!(
+        member: member,
+        book: book,
+        borrowed_at: Time.current,
+        due_date: 2.weeks.from_now,
+        returned_at: nil
+      )
+
+      expect(book.available_copies).to eq(2)
+
+      Borrowing.create!(
+        member: Member.create!,
+        book: book,
+        borrowed_at: Time.current,
+        due_date: 2.weeks.from_now,
+        returned_at: Time.current
+      )
+
+      expect(book.reload.available_copies).to eq(2)
+    end
+  end
+
   describe ".search" do
     it "matches title case-insensitively" do
       Book.create!(attrs)

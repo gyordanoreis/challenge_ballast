@@ -85,7 +85,8 @@ RSpec.describe "API borrowings (member borrow, librarian mark returned)", type: 
     expect(response).to have_http_status(:created)
     body = JSON.parse(response.body)
     due = Time.zone.parse(body["due_date"])
-    expect(due).to eq(borrowed + Borrowing.loan_period_days.days)
+    due_day = borrowed.to_date + Borrowing.loan_period_days
+    expect(due).to be_within(0.001.seconds).of(due_day.in_time_zone.end_of_day)
   end
 
   it "rejects borrow when all copies are checked out" do
